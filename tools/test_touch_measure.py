@@ -84,6 +84,7 @@ async def main():
 
             await send('Emulation.setDeviceMetricsOverride', {'width': 420, 'height': 860, 'deviceScaleFactor': 2, 'mobile': True})
             await send('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
+            await send('Emulation.setEmulatedMedia', {'features': [{'name': 'pointer', 'value': 'coarse'}, {'name': 'hover', 'value': 'none'}]})   # 실제 폰처럼 터치 기기로 인식(측정 패널이 숨겨져 첫 터치를 가로채지 않음)
             dxf = "0\nSECTION\n2\nENTITIES\n" + line(0, 0, 100, 100) + line(0, 40, 100, 40) + line(300, 0, 400, 0) + "0\nENDSEC\n0\nEOF\n"
             await ev("window.cadViewer.open(new File([%s], 'cross.dxf'))" % json.dumps(dxf))
             for _ in range(60):
@@ -96,6 +97,7 @@ async def main():
             cam = lambda: ev("(()=>{const a=window.cadViewer.app,c=a.camera.position,t=a.controls.target;return [c.x,c.y,c.z,t.x,t.y,t.z]})()")
             same = lambda a, b: all(abs(x - y) < 1e-6 * max(1, abs(x)) for x, y in zip(a, b))
             await ev("window.cadTools.setTool('dist')")
+            await ev("window.cadTools.touch.set({off:0})")                      # 아래 ①~⑦ 은 '손가락 자리 = 커서 자리'(간격 0)로 시험, 간격 70 은 ⑦-2 에서 따로
             st = await state()
             check("거리 도구를 켜면 한 손가락 화면 이동이 꺼짐", st['one'] == -1, st['one'])
             before = await cam()
@@ -189,13 +191,52 @@ async def main():
             lp = await ev("""(()=>{const c=document.getElementById('tp-loupe');const g=c.getContext('2d');const d=g.getImageData(0,0,c.width,c.height).data;let bright=0;for(let i=0;i<d.length;i+=4){if(d[i]+d[i+1]+d[i+2]>330)bright++}return {bright, display:getComputedStyle(c).display}})()""")
             check("조준 중 돋보기가 보이고 도면·십자선이 그려짐", lp['display'] != 'none' and lp['bright'] > 60, lp)
             cur = await ev("(()=>{const e=document.getElementById('tp-cur');return {d:getComputedStyle(e).display,n:e.querySelectorAll('path,circle').length}})()")
-            check("화면에는 커서를 그리지 않음(십자선은 돋보기에만)", cur['d'] == 'none', cur)
+            check("조준 중에는 화면에도 얇은 십자 커서가 보임", cur['d'] == 'block' and cur['n'] >= 2, cur)
             info = await ev("document.getElementById('tp-info').textContent")
             check("안내 줄에 스냅 상태가 표시됨", '스냅' in info, info)
             shot = await send('Page.captureScreenshot', {'format': 'png'})
             Path(os.environ.get('TEMP', '.'), 'touch_flow.png').write_bytes(base64.b64decode(shot['data']))
             await touch('touchEnd', [])
             await asyncio.sleep(0.3)
+
+            # ⑦-2 새 조작 방식: 손가락 위 70px 커서 · 다시 짚어도 커서가 튀지 않음(상대 이동) · 톡 누르면 건너뜀 · 길게 누르면 정밀 모드
+            await ev("window.cadTools.setTool(null); window.cadTools.setTool('dist'); window.cadTools.touch.set({off:70})")
+            sx, sy = await toscreen((-60, 170))                                  # 스냅이 없는 빈 곳(도면 바깥 왼쪽 위)
+            fx, fy = sx + 120, sy + 150
+            print('   (시험 위치)', round(sx), round(sy), '→ 손가락', round(fx), round(fy), flush=True)
+            await touch('touchStart', [(fx, fy)])
+            await asyncio.sleep(0.1)
+            rc = await ev("(()=>{const r=document.querySelector('#cad-canvas').getBoundingClientRect();return [r.left,r.top]})()")   # 커서 좌표는 캔버스 기준, 손가락은 화면 기준
+            c0 = (await state())['cross']
+            c0p = c0 and {'x': c0['x'] + rc[0], 'y': c0['y'] + rc[1]}
+            check("새로 짚으면 커서가 손가락 위 70px 에 생김", c0p is not None and abs(c0p['x'] - fx) < 2 and abs(c0p['y'] - (fy - 70)) < 2, c0p)
+            await touch('touchMove', [(fx + 30, fy + 20)]); await asyncio.sleep(0.15)
+            await touch('touchMove', [(fx + 60, fy + 40)]); await asyncio.sleep(0.2)
+            await touch('touchEnd', []); await asyncio.sleep(0.4)
+            c1 = (await state())['cross']
+            check("끌어서 뗀 뒤에도 커서가 남아 있고 손가락 움직임(+60,+40)만큼 이동", c1 is not None and abs(c1['x'] - (c0['x'] + 60)) < 3 and abs(c1['y'] - (c0['y'] + 40)) < 3, (c0, c1))
+            gx, gy = fx + 90, fy - 100                                         # 커서와 전혀 다른 곳을 다시 짚음
+            await touch('touchStart', [(gx, gy)]); await asyncio.sleep(0.15)
+            c2 = (await state())['cross']
+            check("다시 짚어도 커서가 손가락 자리로 튀지 않고 그대로", c2 is not None and abs(c2['x'] - c1['x']) < 1 and abs(c2['y'] - c1['y']) < 1, (c1, c2))
+            await touch('touchMove', [(gx - 25, gy + 10)]); await asyncio.sleep(0.2)
+            c3 = (await state())['cross']
+            check("그 상태로 끌면 움직인 만큼(-25,+10)만 따라감", abs(c3['x'] - (c1['x'] - 25)) < 3 and abs(c3['y'] - (c1['y'] + 10)) < 3, (c1, c3))
+            await touch('touchEnd', []); await asyncio.sleep(0.4)
+            tx, ty = fx - 80, fy - 200
+            await touch('touchStart', [(tx, ty)]); await touch('touchEnd', []); await asyncio.sleep(0.4)
+            c4 = (await state())['cross']
+            check("톡 누르면 커서가 그 자리로 건너뜀", c4 is not None and abs(c4['x'] + rc[0] - tx) < 3 and abs(c4['y'] + rc[1] - ty) < 3, (c4, (tx, ty)))
+            await touch('touchStart', [(fx, fy)]); await asyncio.sleep(0.7)
+            info = await ev("document.getElementById('tp-info').textContent")
+            check("길게 누르면 정밀 모드 안내가 뜸", '정밀' in info, info)
+            a0 = (await state())['cross']
+            await touch('touchMove', [(fx + 40, fy)]); await asyncio.sleep(0.25)
+            a1 = (await state())['cross']
+            check("정밀 모드에서는 손가락 40px 이동이 커서 14px 이동(35%)", abs((a1['x'] - a0['x']) - 14) < 2, (a0, a1))
+            await touch('touchEnd', []); await asyncio.sleep(0.3)
+            await tap(await center('tpCancel'))
+            await ev("window.cadTools.touch.set({off:0})")
 
             # ⑧ 두 손가락은 확대, 도구를 끄면 한 손가락 이동 복귀
             await ev("window.cadTools.setTool(null); window.cadTools.setTool('dist'); window.cadTools.setTool('dist')")

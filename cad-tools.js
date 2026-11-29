@@ -33,7 +33,7 @@
   #tp-info{position:absolute;left:50%;top:58px;transform:translateX(-50%);display:none;max-width:calc(100% - 300px);min-width:150px;padding:6px 12px;border-radius:14px;background:var(--panel-bg);border:1px solid var(--panel-border);color:var(--text-main);font-size:12.5px;line-height:1.35;text-align:center;z-index:14;pointer-events:none;backdrop-filter:blur(8px)}
   @media (max-width:520px){#tp-info{max-width:calc(100% - 24px);top:auto;bottom:118px}}
   #tp-cur{position:absolute;display:none;width:60px;height:60px;margin:-30px 0 0 -30px;pointer-events:none;z-index:13}
-  #tp-loupe{position:absolute;top:60px;display:none;width:132px;height:132px;border-radius:50%;border:3px solid #ffd400;box-shadow:0 4px 16px rgba(0,0,0,.5);z-index:16;background:#101114;pointer-events:none}
+  #tp-loupe{position:absolute;top:60px;display:none;width:140px;height:140px;border-radius:50%;border:3px solid #ffd400;box-shadow:0 4px 16px rgba(0,0,0,.5);z-index:16;background:#101114;pointer-events:none}
   #tp-bar{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);display:none;gap:10px;z-index:15}
   #tp-bar button{white-space:nowrap;height:46px;padding:0 15px;font-size:14.5px;border-radius:23px;border:1px solid var(--panel-border);background:var(--accent-color,#0a84ff);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.4)}
   #tp-bar button.sub{background:var(--panel-bg);color:var(--text-main)}
@@ -153,8 +153,45 @@
     function coordAt(a) { const o = origin(); const r = { type: '좌표', x: a[0], y: a[1], pts: [[a[0] - o[0], a[1] - o[1]]] }; addRecord(r); return r; }
 
     // ── 스냅: 끝점(□) · 중점(△) · 교차점(×). 커서 둘레의 선분만 모아서 계산한다(큰 도면에서도 클릭마다 수십 ms) ──
-    const SNAP = { on: store.get('snapOn', true), end: store.get('snapEnd', true), mid: store.get('snapMid', true), int: store.get('snapInt', true) };
-    const SNAP_NAME = { end: '끝점', mid: '중점', int: '교차' };
+    const SNAP = { on: store.get('snapOn', true), end: store.get('snapEnd', true), mid: store.get('snapMid', true), int: store.get('snapInt', true),
+      per: store.get('snapPer', true), nea: store.get('snapNea', true), pol: store.get('snapPol', true), polStep: store.get('snapPolStep', 45),
+      trk: store.get('snapTrk', true), ortho: store.get('snapOrtho', false), cen: store.get('snapCen', true), qua: store.get('snapQua', true), ins: store.get('snapIns', true), tan: store.get('snapTan', true), ext: store.get('snapExt', true) };
+    const SNAP_NAME = { end: '끝점', mid: '중점', int: '교차', per: '수직', nea: '가까운점', pol: '극좌표', trk: '추적', cen: '중심', qua: '사분점', ins: '삽입점', tan: '접점', ext: '연장' };
+    const SNAP_STRONG = ['end', 'mid', 'int', 'per', 'cen', 'qua', 'ins', 'tan'];   // 손을 떼면 바로 확정되는 스냅(가까운점·극좌표·추적은 [여기에 찍기]로 확정)
+    /* 객체 스냅 추적: 끝점·중점 같은 강한 스냅 위에 커서를 잠깐 두면(0.4초) 그 점을 '획득'하고, 이후 획득한 점에서 가로·세로(와 극좌표 각도) 방향으로
+       뻗는 점선에 커서가 가까우면 그 선 위에 붙는다. 두 선이 만나는 곳에서는 교점에 붙는다. 최대 3점. */
+    let ACQ = [], acqKey = '', acqTimer = 0;
+    function clearAcq() { ACQ = []; acqKey = ''; clearTimeout(acqTimer); }
+    function noteSnap(sn) {
+      if (!SNAP.trk) return;
+      if (!sn || !SNAP_STRONG.includes(sn.type)) { acqKey = ''; clearTimeout(acqTimer); return; }
+      const key = sn.p[0].toFixed(6) + ',' + sn.p[1].toFixed(6); if (key === acqKey) return;
+      acqKey = key; clearTimeout(acqTimer);
+      acqTimer = setTimeout(() => { acquirePoint(sn.p); }, 400);
+    }
+    function acquirePoint(p) {
+      if (ACQ.some((a) => Math.hypot(a[0] - p[0], a[1] - p[1]) < 1e-9)) return;
+      const dirs = [];                                    // 연장 스냅용: 이 점에서 끝나는 선분의 '바깥쪽' 방향(선분이 끝난 뒤로 이어지는 방향)
+      try {
+        const tol = 1.5 / pxPerUnit();
+        for (const sg of nearSegments(p[0], p[1], tol * 2, 40)) {
+          for (const [ex, ey, ox, oy] of [[sg[0], sg[1], sg[2], sg[3]], [sg[2], sg[3], sg[0], sg[1]]]) {
+            if (Math.hypot(ex - p[0], ey - p[1]) > tol) continue;
+            const dx = ex - ox, dy = ey - oy, l = Math.hypot(dx, dy); if (l < 1e-9) continue;
+            const u = [dx / l, dy / l];
+            if (dirs.length < 4 && !dirs.some((d) => d[0] * u[0] + d[1] * u[1] > 0.9999)) dirs.push(u);
+          }
+        }
+      } catch (e) { /* 방향을 못 구해도 점 획득은 한다 */ }
+      ACQ.push([p[0], p[1], dirs]); if (ACQ.length > 3) ACQ.shift(); T.dirty = true;
+    }
+    /* 직전에 찍은 점(수직·극좌표 추적의 기준). 거리·연속·면적은 마지막 점, 편집은 기준점. 없으면 null. */
+    let FROM_OVERRIDE = null;                                          // 에이전트·시험이 snap.at(x,y,px,from) 으로 기준점을 직접 줄 때
+    function snapFrom() {
+      if (FROM_OVERRIDE) return FROM_OVERRIDE;
+      if (T.tool === 'edit') return (E.step === 'target' && E.base) ? E.base : null;
+      return (['dist', 'path', 'area'].includes(T.tool) && T.pts.length) ? T.pts[T.pts.length - 1] : null;
+    }
     /* (wx,wy) 둘레 r 안에 걸치는 선분을 [x1,y1,x2,y2] 로 모은다(최대 cap 개). v2 인스턴스는 삽입 변환을 적용한다. */
     function nearSegments(wx, wy, r, cap) {
       const out = [];
@@ -227,6 +264,104 @@
           }
         }
       }
+      const sp = app.lite.head.snaps;                          // 변환기가 남긴 [x,y,종류,반지름] 네 개씩: 0 원 중심·3 호 중심·1 사분점·2 삽입점(선분으로 풀린 원에서는 못 찾는 점)
+      if (sp && sp.length && (SNAP.cen || SNAP.qua || SNAP.ins)) {
+        for (let i = 0; i + 3 < sp.length; i += 4) {
+          const dx = sp[i] - wx; if (dx > rw || dx < -rw) continue;
+          const dy = sp[i + 1] - wy; if (dy > rw || dy < -rw) continue;
+          const k = sp[i + 2];
+          if ((k === 0 || k === 3) ? SNAP.cen : (k === 1 ? SNAP.qua : SNAP.ins)) tryP(sp[i], sp[i + 1], (k === 0 || k === 3) ? 'cen' : (k === 1 ? 'qua' : 'ins'), 0.95);
+        }
+      }
+      const from = snapFrom();
+      if (SNAP.tan && from && sp && sp.length) {               // 접점: 직전 점에서 원·호에 그은 접선의 접하는 점(호는 실제로 그려진 범위 안일 때만)
+        const lim = rw * 1.5;
+        for (let i = 0; i + 3 < sp.length; i += 4) {
+          const k = sp[i + 2]; if ((k !== 0 && k !== 3) || !(sp[i + 3] > 0)) continue;
+          const cx = sp[i], cy = sp[i + 1], r = sp[i + 3];
+          if (Math.abs(wx - cx) > r + lim || Math.abs(wy - cy) > r + lim) continue;
+          if (Math.abs(Math.hypot(wx - cx, wy - cy) - r) > lim) continue;
+          const dP = Math.hypot(from[0] - cx, from[1] - cy); if (dP <= r * 1.0001) continue;
+          const phi = Math.atan2(from[1] - cy, from[0] - cx), al = Math.acos(r / dP);
+          for (const sg of [-1, 1]) {
+            const tx = cx + r * Math.cos(phi + sg * al), ty = cy + r * Math.sin(phi + sg * al);
+            if (Math.hypot(tx - wx, ty - wy) > rw) continue;
+            if (k === 3) {                                       // 호: 접하는 점이 실제 호 위(선분 근처)에 있어야 함
+              const tol = Math.max(rw * 0.6, r * 0.01); let on = false;
+              for (const g of segs) { const ex = g[2] - g[0], ey = g[3] - g[1], l2 = ex * ex + ey * ey; if (l2 < 1e-12) continue; const t = Math.max(0, Math.min(1, ((tx - g[0]) * ex + (ty - g[1]) * ey) / l2)); if (Math.hypot(g[0] + ex * t - tx, g[1] + ey * t - ty) <= tol) { on = true; break; } }
+              if (!on) continue;
+            }
+            tryP(tx, ty, 'tan', 1.02);
+          }
+        }
+      }
+      if (SNAP.per && from) {                                  // 수직: 직전 점에서 선분에 내린 수선의 발(선분 안쪽일 때만)
+        for (const sg of segs) {
+          const ex = sg[2] - sg[0], ey = sg[3] - sg[1], l2 = ex * ex + ey * ey; if (l2 < 1e-12) continue;
+          const t = ((from[0] - sg[0]) * ex + (from[1] - sg[1]) * ey) / l2; if (t <= 0.001 || t >= 0.999) continue;
+          tryP(sg[0] + ex * t, sg[1] + ey * t, 'per', 1.1);
+        }
+      }
+      if (!best && SNAP.trk && (ACQ.length || (from && SNAP.pol))) {      // 객체 스냅 추적: 획득한 점(과 직전 점)에서 뻗는 가로·세로·각도 눈금 선
+        const step = SNAP.polStep > 0 ? SNAP.polStep : 90, srcs = ACQ.map((a) => ({ o: a, acq: true }));
+        if (from && SNAP.pol) srcs.push({ o: from, acq: false });
+        const lines = [];
+        for (const s of srcs) for (let k = 0; k < 180 / step; k++) {
+          const a = k * step * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
+          const perp = Math.abs(-(wx - s.o[0]) * uy + (wy - s.o[1]) * ux);
+          if (perp <= rw * 0.5) lines.push({ o: s.o, ux, uy, perp, acq: s.acq, ang: k * step });
+        }
+        if (SNAP.ext) for (const s of srcs) {                          // 연장: 획득한 끝점에서 선이 끝난 뒤로 이어지는 방향의 반직선
+          if (!s.acq || !s.o[2]) continue;
+          for (const u of s.o[2]) {
+            const proj = (wx - s.o[0]) * u[0] + (wy - s.o[1]) * u[1]; if (proj <= 0) continue;
+            const perp = Math.abs(-(wx - s.o[0]) * u[1] + (wy - s.o[1]) * u[0]);
+            if (perp <= rw * 0.5) lines.push({ o: s.o, ux: u[0], uy: u[1], perp, acq: true, ext: true, ray: true, ang: 0 });
+          }
+        }
+        let hit = null;
+        for (let i = 0; i < lines.length && !hit; i++) for (let j = i + 1; j < lines.length; j++) {          // 두 선의 교점
+          const A = lines[i], B = lines[j]; if (A.o === B.o) continue;
+          const den = A.ux * B.uy - A.uy * B.ux; if (Math.abs(den) < 1e-9) continue;
+          const t = ((B.o[0] - A.o[0]) * B.uy - (B.o[1] - A.o[1]) * B.ux) / den;
+          const sB = ((B.o[0] - A.o[0]) * A.uy - (B.o[1] - A.o[1]) * A.ux) / den;
+          if ((A.ray && t < 0) || (B.ray && sB < 0)) continue;                                  // 반직선은 뻗는 쪽만
+          const x = A.o[0] + A.ux * t, y = A.o[1] + A.uy * t;
+          if (Math.hypot(x - wx, y - wy) <= rw) { hit = { p: [x, y], guides: [A.o, B.o] }; break; }
+        }
+        if (!hit && lines.length) {                                  // 한 선 위: 획득한 점에서 뻗는 선이 직전 점 극좌표선보다 우선
+          lines.sort((a, b) => (b.acq - a.acq) || ((b.ext ? 1 : 0) - (a.ext ? 1 : 0)) || (a.perp - b.perp));
+          const L = lines[0]; if (L.acq) { const pr = (wx - L.o[0]) * L.ux + (wy - L.o[1]) * L.uy; hit = { p: [L.o[0] + L.ux * pr, L.o[1] + L.uy * pr], guides: [L.o], ext: !!L.ext }; }
+        }
+        if (hit) best = { p: hit.p, type: hit.ext ? 'ext' : 'trk', guides: hit.guides };
+      }
+      if (!best && SNAP.ortho && from) {                           // 직교(F8): 직전 점에서 가로 또는 세로로만(가까운 쪽 축에 항상 붙음)
+        const dx = wx - from[0], dy = wy - from[1];
+        if (Math.hypot(dx, dy) > rw * 0.5) {
+          const horiz = Math.abs(dx) >= Math.abs(dy);
+          best = { p: horiz ? [wx, from[1]] : [from[0], wy], type: 'pol', ang: horiz ? (dx >= 0 ? 0 : 180) : (dy >= 0 ? 90 : 270), from: [from[0], from[1]] };
+        }
+      }
+      if (!best && SNAP.pol && from && SNAP.polStep > 0) {     // 극좌표 추적: 직전 점에서 각도 눈금(0°·45°·90°…) 방향 선에 붙임
+        const dx = wx - from[0], dy = wy - from[1], len = Math.hypot(dx, dy);
+        if (len > rw * 1.5) {
+          const step = SNAP.polStep, k = Math.round(Math.atan2(dy, dx) * 180 / Math.PI / step), a = k * step * Math.PI / 180;
+          const ux = Math.cos(a), uy = Math.sin(a), proj = dx * ux + dy * uy, perp = Math.abs(-dx * uy + dy * ux);
+          if (proj > 0 && perp <= rw * 0.5) {
+            let deg = (k * step) % 360; if (deg < 0) deg += 360;
+            best = { p: [from[0] + ux * proj, from[1] + uy * proj], type: 'pol', ang: deg, from: [from[0], from[1]] };
+          }
+        }
+      }
+      if (!best && SNAP.nea) {                                 // 가까운점: 위의 스냅이 하나도 없을 때만, 선 위의 가장 가까운 점
+        let nd = rw;
+        for (const sg of segs) {
+          const ex = sg[2] - sg[0], ey = sg[3] - sg[1], l2 = ex * ex + ey * ey; if (l2 < 1e-12) continue;
+          const t = Math.max(0, Math.min(1, ((wx - sg[0]) * ex + (wy - sg[1]) * ey) / l2));
+          const x = sg[0] + ex * t, y = sg[1] + ey * t, d = Math.hypot(x - wx, y - wy);
+          if (d < nd) { nd = d; best = { p: [x, y], type: 'nea' }; }
+        }
+      }
       return best;
     }
     function snapPoint(wx, wy, rw) { const r = snapAt(wx, wy, rw, false); return r ? r.p : null; }       // (이전 이름 유지)
@@ -278,7 +413,7 @@
       const [wx, wy] = s2w(px, py);
       const rw = (radiusPx || 14) / pxPerUnit();
       const r = snapAt(wx, wy, rw, !forceSnap);                // 큰 도면도 스냅 표시(끌 때)는 하되, 호출 간격을 늘려 부담을 줄인다(isBig)
-      return { p: r ? r.p : [wx, wy], snapped: !!r, type: r ? r.type : null };
+      return { p: r ? r.p : [wx, wy], snapped: !!r, type: r ? r.type : null, ang: r && r.ang, from: r && r.from, guides: r && r.guides };
     }
     function absOf(p) { const o = origin(); return [p[0] + o[0], p[1] + o[1]]; }
 
@@ -296,6 +431,7 @@
     }
     function onClick(px, py, shift, forced) {
       if (!T.tool || !isLite()) return;
+      clearAcq();
       if (T.tool === 'sel') { const [wx, wy] = s2w(px, py); selectAt(wx, wy, !!shift); return; }
       const p = forced || pickPoint(px, py, true).p;
       if (T.tool === 'edit') { editClick(p); T.dirty = true; return; }
@@ -423,23 +559,21 @@
     let snapMark = null, lastSnapT = 0;
     const DG = { moves: 0, touchMoves: 0, picks: 0, hits: 0, lastMs: 0, lastType: '-' };
     const TOUCH_TOOLS = ['dist', 'path', 'area', 'coord', 'edit'];
-    const TP = { coarse: !!(window.matchMedia && matchMedia('(pointer: coarse)').matches), showPanel: false, cross: null, snap: null, fingers: new Set(), down: false, last: 0, aim: false, moved: false, start: null, grab: null };
-    const TP_OFFSET = 0;                                                  // 손가락이 짚은 곳이 곧 커서(돋보기로 가려진 부분을 본다)
+    const TP = { coarse: !!(window.matchMedia && matchMedia('(pointer: coarse)').matches), showPanel: false, cross: null, snap: null, fingers: new Set(), down: false, last: 0, aim: false, moved: false, start: null, grab: null, off: store.get('tpOffset', 70), long: false, f: null, t0: 0, lp: 0, snapInfo: '' };
     const tpBar = document.createElement('div'); tpBar.id = 'tp-bar';
     tpBar.innerHTML = '<button class="sub" id="tpPanelBtn">≡ 설정</button><button class="sub" id="tpUndo">↶ 되돌리기</button><button id="tpDone">■ 측정 완료</button><button id="tpPut">✓ 여기에 찍기</button><button class="sub" id="tpCancel">✕ 취소</button>';
     view.appendChild(tpBar);
     const tpCur = document.createElement('div'); tpCur.id = 'tp-cur'; view.appendChild(tpCur);
     function tpCursor() {
-      tpCur.style.display = 'none'; return;                      // 화면에는 커서를 그리지 않는다(사용자 요청: 십자선은 돋보기에만)
       if (!TP.cross || !touchTool()) { tpCur.style.display = 'none'; return; }
-      const col = TP.snap ? '#2bff7a' : '#ffffff';
+      const col = TP.snap ? '#2bff7a' : '#ffffff';                                                  // 손가락 위에 뜨는 얇은 십자 커서(스냅이면 초록)
       tpCur.style.left = (canvas.offsetLeft + TP.cross.x) + 'px'; tpCur.style.top = (canvas.offsetTop + TP.cross.y) + 'px'; tpCur.style.display = 'block';
-      tpCur.innerHTML = `<svg width="60" height="60" viewBox="0 0 60 60" fill="none" stroke="${col}" stroke-width="1.6" style="filter:drop-shadow(0 0 2px #000)"><path d="M4 30H23M37 30H56M30 4V23M30 37V56"/><circle cx="30" cy="30" r="7"/></svg>`;
+      tpCur.innerHTML = `<svg width="60" height="60" viewBox="0 0 60 60" fill="none" stroke="${col}" stroke-width="1.2" style="filter:drop-shadow(0 0 1.5px #000)"><path d="M6 30H25M35 30H54M30 6V25M30 35V54"/><circle cx="30" cy="30" r="2" fill="${col}" stroke="none"/></svg>`;
     }
     const tpInfo = document.createElement('div'); tpInfo.id = 'tp-info'; view.appendChild(tpInfo);
     // 돋보기: 손가락이 십자선을 가려도 보이게, 십자선 둘레를 3배로 확대해 반대편 위쪽 모서리에 보여 준다.
     const loupe = document.createElement('canvas'); loupe.id = 'tp-loupe'; view.appendChild(loupe);
-    const LOUPE = { size: 132, zoom: 3 };
+    const LOUPE = { size: 140, zoom: store.get('loupeZoom', 1.8) };                  // 너무 크게 확대되어 주변을 알아보기 힘들다는 지적으로 3배 → 1.8배(보이는 범위가 넓어짐)
     function tpLoupe() {
       if (!TP.cross || !touchTool()) { loupe.style.display = 'none'; return; }
       const { W } = size(); const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -502,7 +636,7 @@
       panel.style.display = hidePanel ? 'none' : '';
       panel.style.visibility = aiming ? 'hidden' : '';
       let txt = (touchTool() && TP.coarse && !TP.showPanel) ? tpInfoText() : '';
-      if (txt && TP.cross && TP.down) txt = (TP.snap ? `스냅: ${SNAP_NAME[TP.snap.type] || TP.snap.type}` : (SNAP.on ? '스냅 없음(근처에 끝점·중점·교차 없음)' : '스냅 꺼짐')) + ' · ' + txt;
+      if (txt && TP.cross && TP.down) txt = (TP.snapInfo ? TP.snapInfo + ' · ' : '') + (TP.snap ? `스냅: ${SNAP_NAME[TP.snap.type] || TP.snap.type}` : (SNAP.on ? '스냅 없음(근처에 끝점·중점·교차 없음)' : '스냅 꺼짐')) + ' · ' + txt;
       tpInfo.textContent = txt; tpInfo.style.display = txt ? 'block' : 'none';
     }
     function tpClear() { T.hover = null; TP.cross = null; if (typeof tpCursor === 'function') tpCursor(); TP.snap = null; snapMark = null; tpShow(); loupe.style.display = 'none'; T.dirty = true; }
@@ -529,12 +663,24 @@
       if (T.pts.length) T.pts.pop(); else if (T.records.length) T.records.pop();
       T.hover = null; T.dirty = true; renderPanel(); tpShow();
     }
-    function tpMove(e) {
-      const r = canvas.getBoundingClientRect();
-      const x = e.clientX - r.left, y = Math.max(0, e.clientY - r.top - TP_OFFSET);
+    /* 커서(화면 좌표 x,y)가 가리키는 곳의 스냅·고무줄·돋보기를 갱신한다. 커서를 어떻게 움직였는지(절대/상대)와는 상관없다. */
+    function tpAim(x, y) {
       TP.cross = { x, y };
       const t0 = performance.now(); const q = pickPoint(x, y, false, 24); DG.touchMoves++; DG.picks++; DG.lastMs = Math.round(performance.now() - t0); if (q.snapped) { DG.hits++; DG.lastType = q.type; }
-      TP.snap = q.snapped ? { p: q.p, type: q.type } : null; TP.pt = q.p; snapMark = TP.snap;
+      // 스냅 안정화: 손가락이 조금 흔들려도 방금 붙은 스냅 점을 놓지 않는다(가까운 후보가 번갈아 깜박이며 튀는 것 방지).
+      // 새 후보가 이전 점보다 절반 이하 거리로 더 가까울 때만 갈아탄다. 극좌표 선은 매번 새로 계산.
+      const prev = TP.snap;
+      if (prev && prev.type !== 'pol' && prev.type !== 'trk' && prev.type !== 'ext' && (!q.snapped || (q.type !== 'pol' && q.type !== 'trk' && q.type !== 'ext' && (q.p[0] !== prev.p[0] || q.p[1] !== prev.p[1])))) {
+        const [psx, psy] = w2s(prev.p[0], prev.p[1]); const dPrev = Math.hypot(psx - x, psy - y);
+        if (dPrev <= 24 * 0.8) {
+          let dNew = Infinity; if (q.snapped) { const [nsx, nsy] = w2s(q.p[0], q.p[1]); dNew = Math.hypot(nsx - x, nsy - y); }
+          if (!(dNew < dPrev * 0.5)) { q.p = prev.p; q.snapped = true; q.type = prev.type; q.ang = prev.ang; q.from = prev.from; }
+        }
+      }
+      TP.snap = q.snapped ? { p: q.p, type: q.type, ang: q.ang, from: q.from, guides: q.guides } : null; TP.pt = q.p; snapMark = TP.snap; noteSnap(TP.snap);
+      const tk = TP.snap ? TP.snap.type + ':' + TP.snap.p[0].toFixed(6) + ',' + TP.snap.p[1].toFixed(6) : '';
+      if (tk && tk !== TP.lastKey && navigator.vibrate) navigator.vibrate(6);            // 새 스냅에 붙을 때 짧은 진동
+      TP.lastKey = tk;
       if (T.tool === 'edit' && E.step === 'target') E.hover = q.p; else if (['dist', 'path', 'area'].includes(T.tool) && T.pts.length) T.hover = q.p;
       if (TP.grab) { TP.grab.p[0] = q.p[0]; TP.grab.p[1] = q.p[1]; tpRecompute(TP.grab.rec); }
       T.dirty = true; tpShow(); tpLoupe(); tpCursor();
@@ -543,29 +689,52 @@
       if (!TP.cross || !touchTool()) return;
       const { x, y } = TP.cross, pt = TP.pt; tpClear(); onClick(x, y, false, pt); tpShow();
     }
+    /* ── 터치 조작 방식(DWG FastView 식) ──
+       · 새로 짚으면 커서가 손가락 위 TP.off px 에 생긴다(손가락에 가리지 않게).
+       · 커서가 이미 있으면 손가락이 어디를 짚든 커서는 제자리, 손가락이 움직인 만큼만 따라 움직인다(상대 이동 → 다시 짚을 때 커서가 손가락 자리로 튀지 않음).
+       · 짧게 톡 누르면(안 움직임) 커서가 그 자리로 건너뛴다(먼 곳으로 빨리 보내기).
+       · 길게 누른 뒤 끌면 '정밀' 모드: 손가락 움직임의 35% 만 커서에 반영(진동으로 알림). ── */
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    function tpFinger(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
     canvas.addEventListener('pointerdown', (e) => {                      // 캡처 단계: OrbitControls 가 받기 전에 한 손가락 이동을 끈다
       updateTouchMode();
       const wasCoarse = TP.coarse; TP.coarse = e.pointerType === 'touch' || e.pointerType === 'pen'; if (wasCoarse !== TP.coarse) tpShow();
       if (e.pointerType !== 'touch' || !touchTool()) return;
       TP.fingers.add(e.pointerId);
       if (TP.fingers.size === 1) {
-        TP.down = true; TP.aim = true; TP.moved = false; TP.start = { x: e.clientX, y: e.clientY }; TP.grab = null;
-        tpMove(e);
-        if (TP.cross) { TP.grab = tpFindHandle(TP.cross.x, TP.cross.y); if (TP.grab) { TP.snap = null; snapMark = null; } }    // 십자선이 찍어 둔 점 위면 그 점을 잡음
-      } else { TP.down = false; TP.aim = false; TP.grab = null; }                                   // 두 손가락이면 이동·확대
+        const f = tpFinger(e);
+        TP.down = true; TP.aim = true; TP.moved = false; TP.long = false; TP.start = { x: e.clientX, y: e.clientY }; TP.grab = null; TP.f = f; TP.t0 = performance.now();
+        TP.snap = null; TP.lastKey = '';                                    // 새로 짚을 때는 이전 스냅 유지(안정화)를 쓰지 않는다
+        let hd = null, cx, cy;
+        if (!TP.cross) {
+          hd = tpFindHandle(f.x, f.y);                                       // 찍어 둔 점을 손가락으로 직접 짚으면 그 점을 잡는다
+          if (hd) { const [sx, sy] = w2s(hd.p[0], hd.p[1]); cx = sx; cy = sy; } else { cx = f.x; cy = Math.max(0, f.y - TP.off); }
+        } else { cx = TP.cross.x; cy = TP.cross.y; hd = tpFindHandle(cx, cy); }   // 커서가 찍어 둔 점 위에 있으면 그 점을 잡는다
+        TP.grab = hd;
+        tpAim(cx, cy);
+        if (TP.grab) { TP.snap = null; snapMark = null; }
+        clearTimeout(TP.lp); TP.lp = setTimeout(() => { if (TP.down && !TP.moved && TP.fingers.size === 1) { TP.long = true; if (navigator.vibrate) navigator.vibrate(20); TP.snapInfo = '정밀 모드'; tpShow(); } }, 450);
+      } else { clearTimeout(TP.lp); TP.down = false; TP.aim = false; TP.grab = null; }                  // 두 손가락이면 이동·확대
     }, true);
     canvas.addEventListener('pointermove', (e) => {
-      if (e.pointerType !== 'touch' || !touchTool() || !TP.down || TP.fingers.size !== 1) return;
-      if (TP.start && Math.hypot(e.clientX - TP.start.x, e.clientY - TP.start.y) > 6) TP.moved = true;
-      const nw = performance.now(); if (nw - TP.last < (isBig() ? 100 : 40)) return; TP.last = nw; tpMove(e);
+      if (e.pointerType !== 'touch' || !touchTool() || !TP.down || TP.fingers.size !== 1 || !TP.cross) return;
+      if (TP.start && Math.hypot(e.clientX - TP.start.x, e.clientY - TP.start.y) > 6) { TP.moved = true; if (!TP.long) clearTimeout(TP.lp); }
+      const f = tpFinger(e), gain = TP.long ? 0.35 : 1, { W, H } = size();
+      const nx = clamp(TP.cross.x + (f.x - TP.f.x) * gain, 0, W), ny = clamp(TP.cross.y + (f.y - TP.f.y) * gain, 0, H);
+      TP.f = f; TP.cross.x = nx; TP.cross.y = ny;                            // 손가락이 움직인 만큼만 커서를 옮긴다
+      const nw = performance.now(); if (nw - TP.last < (isBig() ? 100 : 40)) return; TP.last = nw; tpAim(nx, ny);
     });
     const tpEnd = (e) => {
       if (e.pointerType !== 'touch') return;
       TP.fingers.delete(e.pointerId);
       if (TP.fingers.size !== 0) return;
-      const wasAim = TP.aim, moved = TP.moved, grab = TP.grab, snapped = !!TP.snap;
-      TP.down = false; TP.aim = false; TP.grab = null; TP.start = null;
+      clearTimeout(TP.lp);
+      const wasAim = TP.aim, moved = TP.moved, grab = TP.grab, wasLong = TP.long, dur = performance.now() - (TP.t0 || 0);
+      TP.down = false; TP.aim = false; TP.grab = null; TP.start = null; TP.long = false; TP.snapInfo = '';
       if (!(TP.cross && touchTool())) { tpShow(); return; }
+      if (wasAim && !grab && !moved && !wasLong && dur < 450 && TP.f) { tpAim(TP.f.x, TP.f.y); tpShow(); return; }    // 톡 누름 → 커서가 그 자리로(손은 뗐으니 [여기에 찍기]로 확정)
+      if (wasAim && moved) tpAim(TP.cross.x, TP.cross.y);                                                        // 마지막 위치로 스냅 다시 계산(중간 호출을 건너뛰었을 수 있음)
+      const snapped = !!TP.snap && SNAP_STRONG.includes(TP.snap.type);
       if (wasAim && grab) {                                   // 찍어 둔 점을 옮기던 중 손을 뗌 → 그 자리(스냅이면 스냅 점)로 확정
         tpClear(); tpRecompute(grab.rec); renderPanel(); if (navigator.vibrate) navigator.vibrate(12); return;
       }
@@ -573,9 +742,13 @@
         if (navigator.vibrate) navigator.vibrate(12);
         tpPut(); return;
       }
-      tpShow();                                               // 그냥 눌렀거나 스냅이 없으면 십자선을 남기고 [여기에 찍기] 로 확정/다시 끌어서 조정
+      tpShow();                                               // 스냅이 없으면 커서를 남기고 [여기에 찍기] 로 확정/다시 끌어서 조정(손가락이 어디를 짚어도 커서는 안 튐)
     };
     canvas.addEventListener('pointerup', tpEnd); canvas.addEventListener('pointercancel', tpEnd);
+    // 두 손가락으로 화면을 옮기거나 확대하면 커서는 화면 위 같은 자리에 남고, 그 아래 도면이 바뀌므로 스냅·점 위치를 다시 계산한다.
+    let reaimRaf = 0;
+    app.controls.addEventListener('change', () => { if (reaimRaf || !TP.cross || !touchTool() || TP.down) return; reaimRaf = requestAnimationFrame(() => { reaimRaf = 0; if (TP.cross && touchTool() && !TP.down) tpAim(TP.cross.x, TP.cross.y); }); });
+    try { const mq = window.matchMedia('(pointer: coarse)'); const onMq = () => { TP.coarse = mq.matches; tpShow(); }; if (mq.addEventListener) mq.addEventListener('change', onMq); } catch (e) { /* 오래된 브라우저 */ }   // 폴드폰처럼 입력 방식이 바뀌어도 터치 화면 배치로 다시 맞춘다
     $('tpPut').addEventListener('click', tpPut); $('tpCancel').addEventListener('click', tpClear); $('tpUndo').addEventListener('click', tpUndo);
     $('tpDone').addEventListener('click', () => { if (T.tool === 'path') finishPath(); else if (T.tool === 'area') finishArea(); renderPanel(); tpShow(); });
     $('tpPanelBtn').addEventListener('click', () => { TP.showPanel = !TP.showPanel; if (TP.showPanel) panel.classList.add('open'); tpShow(); renderPanel(); });
@@ -593,7 +766,7 @@
       const nw = performance.now(); if (nw - lastSnapT < (isBig() ? 120 : 70)) return; lastSnapT = nw;
       const rr = canvas.getBoundingClientRect(); DG.moves++; const t0 = performance.now(); const r = pickPoint(e.clientX - rr.left, e.clientY - rr.top, false);
       DG.picks++; DG.lastMs = Math.round(performance.now() - t0); if (r.snapped) { DG.hits++; DG.lastType = r.type; }
-      snapMark = r.snapped ? { p: r.p, type: r.type } : null; T.dirty = true;
+      snapMark = r.snapped ? { p: r.p, type: r.type, ang: r.ang, from: r.from, guides: r.guides } : null; noteSnap(snapMark); T.dirty = true;
     });
     canvas.addEventListener('pointermove', (e) => {
       if (T.tool === 'edit' && E.step === 'target' && isLite()) { const nw = performance.now(); if (nw - lastHover < 50) return; lastHover = nw; const rr = canvas.getBoundingClientRect(); E.hover = pickPoint(e.clientX - rr.left, e.clientY - rr.top, false).p; T.dirty = true; return; }
@@ -711,13 +884,36 @@
           if (S.sel.length < 20) label(ctx, ax + w / 2, ay - 4, o.n);
         }
       }
+      if (SNAP.trk && ACQ.length && ['dist', 'path', 'area', 'coord', 'edit'].includes(T.tool)) {                    // 획득한 추적점: 작은 +
+        ctx.save(); ctx.strokeStyle = '#8ab4ff'; ctx.lineWidth = 1.5; ctx.beginPath();
+        for (const a of ACQ) { const [ax, ay] = w2s(a[0], a[1]); ctx.moveTo(ax - 5, ay); ctx.lineTo(ax + 5, ay); ctx.moveTo(ax, ay - 5); ctx.lineTo(ax, ay + 5); }
+        ctx.stroke(); ctx.restore();
+      }
       if (snapMark && ['dist', 'path', 'area', 'coord', 'edit'].includes(T.tool)) {                  // 스냅 표식: 끝점 □ · 중점 △ · 교차 ×
-        const [sx, sy] = w2s(snapMark.p[0], snapMark.p[1]); const col = { end: '#2bff7a', mid: '#2bd8ff', int: '#ff4df0' }[snapMark.type];
+        const [sx, sy] = w2s(snapMark.p[0], snapMark.p[1]); const col = { end: '#2bff7a', mid: '#2bd8ff', int: '#ff4df0', per: '#ffb000', nea: '#ffffff', pol: '#8ab4ff', trk: '#8ab4ff', cen: '#2bff7a', qua: '#2bff7a', ins: '#ffd400', tan: '#ff8a3d', ext: '#8ab4ff' }[snapMark.type];
+        let extra = '';
+        if ((snapMark.type === 'trk' || snapMark.type === 'ext') && snapMark.guides) {                                           // 추적선: 획득한 점에서 점선
+          ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash([2, 5]); ctx.beginPath();
+          for (const g of snapMark.guides) { const [gx, gy] = w2s(g[0], g[1]); ctx.moveTo(gx, gy); ctx.lineTo(sx, sy); }
+          ctx.stroke(); ctx.restore();
+        }
+        if (snapMark.type === 'pol' && snapMark.from) {                                             // 극좌표 추적선: 직전 점에서 점선 + 각도·길이
+          const [fx, fy] = w2s(snapMark.from[0], snapMark.from[1]);
+          ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(sx, sy); ctx.stroke(); ctx.restore();
+          extra = ` ${snapMark.ang}° · ${fmt(dist2(snapMark.from, snapMark.p))}`;
+        }
         ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath();
         if (snapMark.type === 'end') ctx.rect(sx - 6, sy - 6, 12, 12);
         else if (snapMark.type === 'mid') { ctx.moveTo(sx, sy - 7); ctx.lineTo(sx + 7, sy + 6); ctx.lineTo(sx - 7, sy + 6); ctx.closePath(); }
+        else if (snapMark.type === 'per') { ctx.moveTo(sx - 7, sy - 7); ctx.lineTo(sx - 7, sy + 6); ctx.lineTo(sx + 7, sy + 6); ctx.moveTo(sx - 7, sy); ctx.lineTo(sx - 1, sy); ctx.lineTo(sx - 1, sy + 6); }   // ㄴ 직각 표시
+        else if (snapMark.type === 'nea') { ctx.moveTo(sx - 6, sy - 7); ctx.lineTo(sx + 6, sy - 7); ctx.lineTo(sx - 6, sy + 7); ctx.lineTo(sx + 6, sy + 7); ctx.closePath(); }                              // 모래시계
+        else if (snapMark.type === 'tan') { ctx.arc(sx, sy, 5, 0, Math.PI * 2); ctx.moveTo(sx - 8, sy - 8); ctx.lineTo(sx + 8, sy - 8); }
+        else if (snapMark.type === 'pol' || snapMark.type === 'trk' || snapMark.type === 'ext') { ctx.moveTo(sx - 6, sy); ctx.lineTo(sx + 6, sy); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx, sy + 6); }
+        else if (snapMark.type === 'cen') { ctx.arc(sx, sy, 6, 0, Math.PI * 2); }
+        else if (snapMark.type === 'qua') { ctx.moveTo(sx, sy - 7); ctx.lineTo(sx + 7, sy); ctx.lineTo(sx, sy + 7); ctx.lineTo(sx - 7, sy); ctx.closePath(); }
+        else if (snapMark.type === 'ins') { ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.moveTo(sx - 6, sy); ctx.lineTo(sx + 6, sy); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx, sy + 6); }
         else { ctx.moveTo(sx - 6, sy - 6); ctx.lineTo(sx + 6, sy + 6); ctx.moveTo(sx + 6, sy - 6); ctx.lineTo(sx - 6, sy + 6); }
-        ctx.stroke(); label(ctx, sx + 18, sy - 2, SNAP_NAME[snapMark.type]);
+        ctx.stroke(); label(ctx, sx + 18, sy - 2, SNAP_NAME[snapMark.type] + extra);
       }
       if (zw) { ctx.strokeStyle = '#4da3ff'; ctx.fillStyle = 'rgba(77,163,255,.15)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]); const x = Math.min(zw.x0, zw.x1), y = Math.min(zw.y0, zw.y1), w = Math.abs(zw.x1 - zw.x0), h = Math.abs(zw.y1 - zw.y0); ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h); ctx.setLineDash([]); }
     }
@@ -785,7 +981,7 @@
 
     function setTool(t) {
       if (t && !isLite() && t !== 'prev' && t !== 'png') { toast('큰 도면(DWG·DXF) 모드에서 쓸 수 있습니다'); return; }
-      T.tool = (T.tool === t) ? null : t; T.pts = []; T.hover = null; T.dirty = true; TP.showPanel = false; tpClear(); updateTouchMode();
+      T.tool = (T.tool === t) ? null : t; T.pts = []; T.hover = null; T.dirty = true; TP.showPanel = false; clearAcq(); tpClear(); updateTouchMode();
       Object.keys(btns).forEach((k) => btns[k].classList.toggle('active', k === T.tool || (k === panelKind && panel.classList.contains('open'))));
       canvas.style.cursor = T.tool ? 'crosshair' : '';
       if (['dist', 'path', 'area', 'coord'].includes(T.tool)) { panelKind = 'measure'; panel.classList.add('open'); }
@@ -834,11 +1030,15 @@
         const hint = { dist: '두 점을 차례로 누르세요 (끝점에 자동으로 붙습니다)', path: '점을 차례로 누르세요(구간 길이·합계가 표시됩니다) · Enter·더블클릭·[측정 완료]로 끝내세요 · Backspace 한 점 취소', area: '점을 차례로 누르고 Enter 또는 더블클릭으로 끝내세요 · Backspace 한 점 취소', coord: '좌표를 볼 점을 누르세요' }[T.tool] || '아래 측정 도구를 고르세요';
         panel.innerHTML = `<h4>측정 <button class="btn btn-icon-only" id="pClose" style="border:none;height:22px;width:22px">✕</button></h4>
           <div class="muted">${hint}${T.tool === 'area' ? ` · 현재 ${T.pts.length}점` : ''}${T.tool === 'path' ? ` · 현재 ${T.pts.length}점 · 합계 ${fmt(polyLen(T.pts, false))}` : ''}</div>
-          <div class="row" style="gap:10px;flex-wrap:wrap"><label><input type="checkbox" id="snOn" ${SNAP.on ? 'checked' : ''}>스냅</label><label><input type="checkbox" id="snEnd" ${SNAP.end ? 'checked' : ''}>끝점 □</label><label><input type="checkbox" id="snMid" ${SNAP.mid ? 'checked' : ''}>중점 △</label><label><input type="checkbox" id="snInt" ${SNAP.int ? 'checked' : ''}>교차 ×</label></div>
+          <div class="row" style="gap:10px;flex-wrap:wrap"><label><input type="checkbox" id="snOn" ${SNAP.on ? 'checked' : ''}>스냅</label><label><input type="checkbox" id="snEnd" ${SNAP.end ? 'checked' : ''}>끝점 □</label><label><input type="checkbox" id="snMid" ${SNAP.mid ? 'checked' : ''}>중점 △</label><label><input type="checkbox" id="snInt" ${SNAP.int ? 'checked' : ''}>교차 ×</label><label><input type="checkbox" id="snPer" ${SNAP.per ? 'checked' : ''}>수직 ㄴ</label><label><input type="checkbox" id="snNea" ${SNAP.nea ? 'checked' : ''}>가까운점 ⧖</label><label><input type="checkbox" id="snPol" ${SNAP.pol ? 'checked' : ''}>극좌표 +</label><label><input type="checkbox" id="snTrk" ${SNAP.trk ? 'checked' : ''}>추적 ┄</label><label><input type="checkbox" id="snOrtho" ${SNAP.ortho ? 'checked' : ''}>직교(F8)</label><label><input type="checkbox" id="snCen" ${SNAP.cen ? 'checked' : ''}>중심 ◯</label><label><input type="checkbox" id="snQua" ${SNAP.qua ? 'checked' : ''}>사분점 ◇</label><label><input type="checkbox" id="snIns" ${SNAP.ins ? 'checked' : ''}>삽입점 ⊕</label><label><input type="checkbox" id="snTan" ${SNAP.tan ? 'checked' : ''}>접점 ◌</label><label><input type="checkbox" id="snExt" ${SNAP.ext ? 'checked' : ''}>연장 ┄</label><select id="snPolStep" title="극좌표 각도 눈금" style="height:22px;font-size:11px">${[90, 45, 30, 15].map((v) => `<option value="${v}"${SNAP.polStep === v ? ' selected' : ''}>${v}°</option>`).join('')}</select></div>
+          <div class="row" style="gap:10px;flex-wrap:wrap"><label>커서 간격 <select id="tpOff" style="height:22px;font-size:11px">${[[0, '손가락 위치'], [40, '위 40px'], [70, '위 70px'], [100, '위 100px']].map(([v, n]) => `<option value="${v}"${TP.off === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label><label>돋보기 <select id="tpLz" style="height:22px;font-size:11px">${[1.5, 1.8, 2.5, 3].map((v) => `<option value="${v}"${LOUPE.zoom === v ? ' selected' : ''}>${v}배</option>`).join('')}</select></label></div>
           <div class="row">${T.tool === 'area' ? '<button class="btn" id="mDone">면적 완료</button>' : ''}${T.tool === 'path' ? '<button class="btn" id="mDone">측정 완료</button>' : ''}<button class="btn" id="mClear">기록 지우기</button><button class="btn" id="mCsv">CSV 저장</button></div>
           <div class="list">${T.records.map((r, i) => `<div class="item"><b>${i + 1}</b><span>${r.type === '길이' ? `길이 합계 ${fmt(r.value)} (${r.pts.length - 1}구간: ${r.pts.slice(1).map((p, k) => fmt(dist2(r.pts[k], p))).join(' + ')})` : r.type === '거리' ? `거리 ${fmt(r.value)} (ΔX ${fmt(r.dx)}, ΔY ${fmt(r.dy)}, ${r.angle.toFixed(1)}°)` : r.type === '면적' ? `면적 ${fmt(r.value)} · 둘레 ${fmt(r.perimeter)}` : `X ${fmt(r.x)}, Y ${fmt(r.y)}`}</span></div>`).join('') || '<span class="muted">기록이 없습니다</span>'}</div>
           <div class="muted">값은 도면 단위(mm 도면이면 mm, 면적은 mm²)입니다.</div>`;
-        [['snOn', 'on', 'snapOn'], ['snEnd', 'end', 'snapEnd'], ['snMid', 'mid', 'snapMid'], ['snInt', 'int', 'snapInt']].forEach(([id, k, sk]) => { const el = $(id); if (el) el.onchange = (e) => { SNAP[k] = e.target.checked; store.set(sk, SNAP[k]); }; });
+        [['snOn', 'on', 'snapOn'], ['snEnd', 'end', 'snapEnd'], ['snMid', 'mid', 'snapMid'], ['snInt', 'int', 'snapInt'], ['snPer', 'per', 'snapPer'], ['snNea', 'nea', 'snapNea'], ['snPol', 'pol', 'snapPol'], ['snTrk', 'trk', 'snapTrk'], ['snOrtho', 'ortho', 'snapOrtho'], ['snCen', 'cen', 'snapCen'], ['snQua', 'qua', 'snapQua'], ['snIns', 'ins', 'snapIns'], ['snTan', 'tan', 'snapTan'], ['snExt', 'ext', 'snapExt']].forEach(([id, k, sk]) => { const el = $(id); if (el) el.onchange = (e) => { SNAP[k] = e.target.checked; store.set(sk, SNAP[k]); }; });
+        if ($('tpOff')) $('tpOff').onchange = (e) => { TP.off = +e.target.value; store.set('tpOffset', TP.off); };
+        if ($('tpLz')) $('tpLz').onchange = (e) => { LOUPE.zoom = +e.target.value; store.set('loupeZoom', LOUPE.zoom); if (TP.cross) tpLoupe(); };
+        if ($('snPolStep')) $('snPolStep').onchange = (e) => { SNAP.polStep = +e.target.value; store.set('snapPolStep', SNAP.polStep); };
         if ($('mDone')) $('mDone').onclick = () => { if (T.tool === 'path') finishPath(); else finishArea(); renderPanel(); };
         $('mClear').onclick = () => { T.records = []; T.pts = []; T.hover = null; T.dirty = true; renderPanel(); };
         $('mCsv').onclick = () => downloadCsv();
@@ -972,6 +1172,7 @@
       }
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       if (e.key === 'F7') { e.preventDefault(); CMD.GRID(); return; }
+      if (e.key === 'F8') { e.preventDefault(); SNAP.ortho = !SNAP.ortho; store.set('snapOrtho', SNAP.ortho); toast('직교 ' + (SNAP.ortho ? '켬(가로·세로로만)' : '끔')); renderPanel(); return; }
       if (e.key === 'F3') { e.preventDefault(); SNAP.on = !SNAP.on; store.set('snapOn', SNAP.on); toast('스냅 ' + (SNAP.on ? '켬' : '끔')); renderPanel(); return; }
       if (e.key === 'Delete') { return; }
       if (/^[a-zA-Z0-9]$/.test(e.key)) { e.preventDefault(); showCmd(e.key.toUpperCase()); }
@@ -992,11 +1193,11 @@
       edit: { open: editOpen, pick: async (x, y) => { const s = await editPick([x, y]); return s && { handle: s.handle, name: s.name, layer: s.layer, bbox: s.bbox }; }, move: (dx, dy) => editApply('move', dx, dy), copy: (dx, dy) => editApply('copy', dx, dy), undo: editUndo, save: editSave,
         ops: () => E.ops.map((o) => ({ op: o.op, handle: o.handle, name: o.name, dx: o.dx, dy: o.dy })), state: () => ({ ready: E.ready, busy: E.busy, step: E.step, op: E.op, selected: E.sel && E.sel.name, ops: E.ops.length, saved: E.saved, msg: E.msg }), clearSel: () => { E.sel = null; T.dirty = true; } },
       command: (t) => runCmd(t),
-      snapDiag: () => `스냅 진단: 가벼운 방식(lite) ${app.lite ? '예' : '아니오 → 스냅 불가'} · 도구 ${T.tool || '없음'} · 스냅 ${SNAP.on ? '켜짐' : '꺼짐'}(끝점 ${SNAP.end ? 'O' : 'X'} 중점 ${SNAP.mid ? 'O' : 'X'} 교차 ${SNAP.int ? 'O' : 'X'}) · 큰 도면 ${isBig() ? '예' : '아니오'} · 마우스 이동 ${DG.moves}회 · 터치 이동 ${DG.touchMoves}회 · 계산 ${DG.picks}회 중 스냅 ${DG.hits}회 · 마지막 계산 ${DG.lastMs}ms · 마지막 스냅 ${DG.lastType}`,
+      snapDiag: () => `스냅 진단: 가벼운 방식(lite) ${app.lite ? '예' : '아니오 → 스냅 불가'} · 도구 ${T.tool || '없음'} · 스냅 ${SNAP.on ? '켜짐' : '꺼짐'}(끝점 ${SNAP.end ? 'O' : 'X'} 중점 ${SNAP.mid ? 'O' : 'X'} 교차 ${SNAP.int ? 'O' : 'X'} 수직 ${SNAP.per ? 'O' : 'X'} 가까운점 ${SNAP.nea ? 'O' : 'X'} 극좌표 ${SNAP.pol ? SNAP.polStep + '°' : 'X'}) · 큰 도면 ${isBig() ? '예' : '아니오'} · 마우스 이동 ${DG.moves}회 · 터치 이동 ${DG.touchMoves}회 · 계산 ${DG.picks}회 중 스냅 ${DG.hits}회 · 마지막 계산 ${DG.lastMs}ms · 마지막 스냅 ${DG.lastType}`,
       view: { toScreen: (x, y) => { const o = origin(); const [sx, sy] = w2s(x - o[0], y - o[1]); const r = canvas.getBoundingClientRect(); return [sx + r.left, sy + r.top]; } },
-      touch: { state: () => ({ cross: TP.cross, snap: TP.snap && TP.snap.type, bar: tpBar.style.display, one: app.controls.touches.ONE, hover: T.hover, pt: TP.pt, pts: T.pts.length, records: T.records.length, grab: !!TP.grab, loupe: loupe.style.display, loupeSide: loupe.style.left === '12px' ? 'left' : 'right' }), put: tpPut },
+      touch: { set: (o) => { if (o.off != null) { TP.off = +o.off; store.set('tpOffset', TP.off); } if (o.loupeZoom != null) { LOUPE.zoom = +o.loupeZoom; store.set('loupeZoom', LOUPE.zoom); } return { off: TP.off, loupeZoom: LOUPE.zoom }; }, state: () => ({ cross: TP.cross, snap: TP.snap && TP.snap.type, bar: tpBar.style.display, one: app.controls.touches.ONE, hover: T.hover, pt: TP.pt, pts: T.pts.length, records: T.records.length, grab: !!TP.grab, loupe: loupe.style.display, loupeSide: loupe.style.left === '12px' ? 'left' : 'right' }), put: tpPut },
       select: { at: (x, y, add) => { const o = origin(); const r = selectAt(x - o[0], y - o[1], !!add); return r && selInfo(r); }, list: () => S.sel.map(selInfo), count: () => objsList().length, clear: () => { S.sel = []; T.dirty = true; renderPanel(); }, zoom: () => selZoom(), candidates: () => S.cand.map(selInfo) },
-      snap: { at: (x, y, px) => { const o = origin(); const rw = (px || 14) / pxPerUnit(); const r = snapAt(x - o[0], y - o[1], rw, false); return r && { x: r.p[0] + o[0], y: r.p[1] + o[1], type: r.type }; }, set: (o) => { Object.assign(SNAP, o); return Object.assign({}, SNAP); }, get: () => Object.assign({}, SNAP) },
+      snap: { at: (x, y, px, from) => { const o = origin(); const rw = (px || 14) / pxPerUnit(); FROM_OVERRIDE = from ? [from[0] - o[0], from[1] - o[1]] : null; try { const r = snapAt(x - o[0], y - o[1], rw, false); return r && { x: r.p[0] + o[0], y: r.p[1] + o[1], type: r.type, ang: r.ang }; } finally { FROM_OVERRIDE = null; } }, set: (o) => { Object.assign(SNAP, o); return Object.assign({}, SNAP); }, get: () => Object.assign({}, SNAP), acquire: (x, y) => { const o = origin(); acquirePoint([x - o[0], y - o[1]]); return ACQ.length; }, acquired: () => { const o = origin(); return ACQ.map((a) => [a[0] + o[0], a[1] + o[1]]); }, clearAcq },
       exportPng: () => exportPng(false), downloadPng: () => exportPng(true), openPanel, state: () => ({ tool: T.tool, finds: T.find.res.length, records: T.records.length, views: T.views.length, panel: panelKind })
     };
     app.updateLayerPanel();
