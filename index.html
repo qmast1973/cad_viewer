@@ -391,7 +391,7 @@
           <svg viewBox="0 0 24 24"><path d="M12 2L2 7v10l10 5 10-5V7L12 2zm0 2.2L19.5 8 12 11.8 4.5 8 12 4.2zM4 9.5l7 3.5v7l-7-3.5v-7zm9 10.5v-7l7-3.5v7l-7 3.5z"/></svg>
           <span>CAD 뷰어</span>
           <!-- 버전 표시: 고칠 때마다 번호·시각을 올린다(예전 화면이 캐시로 남았는지 바로 알아보려는 용도) -->
-          <small id="appVersion" title="빌드 v1.27 — 일부 깨진 DWG 도 깨진 객체만 건너뛰고 열기(복구 모드), 접점·연장 스냅, 원·호 중심·사분점·삽입점 스냅, 객체 스냅 추적, 직교(F8), 터치 커서(손가락 위에 뜨고 다시 짚어도 안 튐·톡 누르면 건너뜀·길게 누르면 정밀), 스냅 종류 추가(수직·가까운점·극좌표 추적), 터치 스냅 안정화·진동, 돋보기 배율 3배→1.8배, 스냅이 잡힌 채 손을 떼면 점 확정·찍은 점 옮기기·되돌리기, 터치 측정 십자선(화면이 같이 움직이지 않게)·글자를 누르면 설치 진단, 앱 설치(PWA)·오프라인·공유로 열기, 부품 선택, 스냅(끝점·중점·교차, F3), 폰 파일 선택창에서 DWG·DXF 가 회색으로 나오던 문제 수정, 덕트 직사각형 틀(자르기 경계 틀) 표시, 덕트 길이 수정(블록 자르기 XCLIP 적용), PC 앱(Electron)용 연결, 글자는 도면과 같이 커지고 작아짐(캐드 방식)으로 되돌림, 휠 확대 버그 수정, 편집(이동·복사)·캐드 단축키·글자 크기 고정·휠 확대 15%·축척 표시" style="margin-left:8px;font-size:11px;color:var(--text-muted);font-weight:400;white-space:nowrap">v1.27</small>
+          <small id="appVersion" title="빌드 v1.28 — DWG 변환 실패 창에 파일 크기·버전·해시 표시, 일부 깨진 DWG 도 깨진 객체만 건너뛰고 열기(복구 모드), 접점·연장 스냅, 원·호 중심·사분점·삽입점 스냅, 객체 스냅 추적, 직교(F8), 터치 커서(손가락 위에 뜨고 다시 짚어도 안 튐·톡 누르면 건너뜀·길게 누르면 정밀), 스냅 종류 추가(수직·가까운점·극좌표 추적), 터치 스냅 안정화·진동, 돋보기 배율 3배→1.8배, 스냅이 잡힌 채 손을 떼면 점 확정·찍은 점 옮기기·되돌리기, 터치 측정 십자선(화면이 같이 움직이지 않게)·글자를 누르면 설치 진단, 앱 설치(PWA)·오프라인·공유로 열기, 부품 선택, 스냅(끝점·중점·교차, F3), 폰 파일 선택창에서 DWG·DXF 가 회색으로 나오던 문제 수정, 덕트 직사각형 틀(자르기 경계 틀) 표시, 덕트 길이 수정(블록 자르기 XCLIP 적용), PC 앱(Electron)용 연결, 글자는 도면과 같이 커지고 작아짐(캐드 방식)으로 되돌림, 휠 확대 버그 수정, 편집(이동·복사)·캐드 단축키·글자 크기 고정·휠 확대 15%·축척 표시" style="margin-left:8px;font-size:11px;color:var(--text-muted);font-weight:400;white-space:nowrap">v1.28</small>
         </div>
 
         <input type="file" id="fileInput" accept=".dwg,.dxf,.stl,.obj" style="display: none;">
@@ -917,9 +917,16 @@
           file.arrayBuffer()
             .then(ab => this.convertDwg(ab, file.name))
             .then(buf => { this.renderLite(buf, file.name); })
-            .catch(err => {
+            .catch(async err => {
               this.hideLoading();
-              alert(`DWG 도면 변환 실패: ${err.message}`);
+              // 파일 확인용 지문: 폰과 PC 의 같은 이름 파일이 정말 같은 내용인지 비교할 수 있게 크기·버전·SHA-256 앞부분을 보여 준다.
+              let fp = '';
+              try {
+                const b = this.srcBuf || new ArrayBuffer(0), u = new Uint8Array(b, 0, Math.min(6, b.byteLength));
+                const hex = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b)), x => x.toString(16).padStart(2, '0')).join('');
+                fp = `\n\n[파일 확인용] ${b.byteLength.toLocaleString()}바이트 · 버전 ${String.fromCharCode(...u)} · SHA-256 ${hex.slice(0, 12)}\n(PC 의 같은 파일 값과 비교해 보세요. 다르면 폰에 있는 파일이 PC 파일과 다른 것입니다)`;
+              } catch (e) { /* 지문을 못 구해도 오류는 보여 준다 */ }
+              alert(`DWG 도면 변환 실패: ${err.message}${fp}`);
             });
         } else if (ext === 'dxf') {
           // 브라우저 안 wasm 변환기로 같은 가벼운 방식(DWG 와 같은 그리기·찾기·측정 도구)으로 연다. 안 되면 서버, 그것도 안 되면 예전 방식.
