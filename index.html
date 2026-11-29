@@ -391,7 +391,7 @@
           <svg viewBox="0 0 24 24"><path d="M12 2L2 7v10l10 5 10-5V7L12 2zm0 2.2L19.5 8 12 11.8 4.5 8 12 4.2zM4 9.5l7 3.5v7l-7-3.5v-7zm9 10.5v-7l7-3.5v7l-7 3.5z"/></svg>
           <span>CAD 뷰어</span>
           <!-- 버전 표시: 고칠 때마다 번호·시각을 올린다(예전 화면이 캐시로 남았는지 바로 알아보려는 용도) -->
-          <small id="appVersion" title="빌드 v1.30 — 배포 직후에도 최신 파일 받기(서비스 워커 no-cache), 터치 중 화면 커서 즉시 이동, 터치: 커서가 손가락 자리로 튀지 않음(마지막 자리 기억·두 번 톡으로 이동·길게 눌러 점 잡기), 고무줄이 손가락을 따라가던 버그 수정, DWG 변환 실패 창에 파일 크기·버전·해시 표시, 일부 깨진 DWG 도 깨진 객체만 건너뛰고 열기(복구 모드), 접점·연장 스냅, 원·호 중심·사분점·삽입점 스냅, 객체 스냅 추적, 직교(F8), 터치 커서(손가락 위에 뜨고 다시 짚어도 안 튐·톡 누르면 건너뜀·길게 누르면 정밀), 스냅 종류 추가(수직·가까운점·극좌표 추적), 터치 스냅 안정화·진동, 돋보기 배율 3배→1.8배, 스냅이 잡힌 채 손을 떼면 점 확정·찍은 점 옮기기·되돌리기, 터치 측정 십자선(화면이 같이 움직이지 않게)·글자를 누르면 설치 진단, 앱 설치(PWA)·오프라인·공유로 열기, 부품 선택, 스냅(끝점·중점·교차, F3), 폰 파일 선택창에서 DWG·DXF 가 회색으로 나오던 문제 수정, 덕트 직사각형 틀(자르기 경계 틀) 표시, 덕트 길이 수정(블록 자르기 XCLIP 적용), PC 앱(Electron)용 연결, 글자는 도면과 같이 커지고 작아짐(캐드 방식)으로 되돌림, 휠 확대 버그 수정, 편집(이동·복사)·캐드 단축키·글자 크기 고정·휠 확대 15%·축척 표시" style="margin-left:8px;font-size:11px;color:var(--text-muted);font-weight:400;white-space:nowrap">v1.30</small>
+          <small id="appVersion" title="빌드 v1.31 — 큰 도면 메모리 절감(변환기 최대 2.4GB→1.4GB·wasm 2.6GB→1.9GB, 폰 사본 제거), 배포 직후에도 최신 파일 받기(서비스 워커 no-cache), 터치 중 화면 커서 즉시 이동, 터치: 커서가 손가락 자리로 튀지 않음(마지막 자리 기억·두 번 톡으로 이동·길게 눌러 점 잡기), 고무줄이 손가락을 따라가던 버그 수정, DWG 변환 실패 창에 파일 크기·버전·해시 표시, 일부 깨진 DWG 도 깨진 객체만 건너뛰고 열기(복구 모드), 접점·연장 스냅, 원·호 중심·사분점·삽입점 스냅, 객체 스냅 추적, 직교(F8), 터치 커서(손가락 위에 뜨고 다시 짚어도 안 튐·톡 누르면 건너뜀·길게 누르면 정밀), 스냅 종류 추가(수직·가까운점·극좌표 추적), 터치 스냅 안정화·진동, 돋보기 배율 3배→1.8배, 스냅이 잡힌 채 손을 떼면 점 확정·찍은 점 옮기기·되돌리기, 터치 측정 십자선(화면이 같이 움직이지 않게)·글자를 누르면 설치 진단, 앱 설치(PWA)·오프라인·공유로 열기, 부품 선택, 스냅(끝점·중점·교차, F3), 폰 파일 선택창에서 DWG·DXF 가 회색으로 나오던 문제 수정, 덕트 직사각형 틀(자르기 경계 틀) 표시, 덕트 길이 수정(블록 자르기 XCLIP 적용), PC 앱(Electron)용 연결, 글자는 도면과 같이 커지고 작아짐(캐드 방식)으로 되돌림, 휠 확대 버그 수정, 편집(이동·복사)·캐드 단축키·글자 크기 고정·휠 확대 15%·축척 표시" style="margin-left:8px;font-size:11px;color:var(--text-muted);font-weight:400;white-space:nowrap">v1.31</small>
         </div>
 
         <input type="file" id="fileInput" accept=".dwg,.dxf,.stl,.obj" style="display: none;">
@@ -849,7 +849,8 @@
       /* DWG → cadlite: 브라우저 안의 wasm 변환기(작업자)로 바꾼다. 서버가 없어도(깃허브 페이지·폰) 열리고, 다 쓰면 작업자를 끝내 메모리를 돌려준다.
          wasm 을 못 쓰는 환경이면 로컬 서버(/api/dwg-lite)로 다시 시도한다. */
       convertDwg(arrayBuf, name, isDxf) {
-        this.srcBuf = arrayBuf.slice(0); this.srcType = isDxf ? 'dxf' : 'dwg';     // 편집(이동·복사)용 원본 사본
+        const staticHost = /\.github\.io$/.test(location.hostname) || /[?&]static=1(&|$)/.test(location.search);              // 깃허브 페이지(서버 없음): 큰 도면에서 메모리를 아끼려고 불필요한 사본을 만들지 않는다
+        this.srcBuf = staticHost ? null : arrayBuf.slice(0); this.srcType = isDxf ? 'dxf' : 'dwg';     // 편집(이동·복사)용 원본 사본(서버가 있을 때만)
         const ENGINE = 'v10';                    // 변환기를 바꾸면 올려서 옛 캐시를 버린다
         const viaWasm = (buf0) => new Promise((resolve, reject) => {
           if (typeof Worker === 'undefined' || typeof WebAssembly === 'undefined') return reject(new Error('이 브라우저는 wasm 을 지원하지 않음'));
@@ -876,7 +877,7 @@
         };
         let key = null;
         const cacheGet = async () => {
-          try { key = await hashKey(); const d = await db(); const v = await tx(d, 'readonly', st => st.get(key)); d.close(); return v ? v.buf : null; } catch (e) { return null; }
+          try { key = await hashKey(); this.lastFp = { size: arrayBuf.byteLength, ver: String.fromCharCode(...new Uint8Array(arrayBuf, 0, Math.min(6, arrayBuf.byteLength))), hash: key.split(':')[1].slice(0, 12) }; const d = await db(); const v = await tx(d, 'readonly', st => st.get(key)); d.close(); return v ? v.buf : null; } catch (e) { return null; }
         };
         const cachePut = async (buf) => {
           try {
@@ -900,10 +901,11 @@
         this.lastConvertCached = false;
         return cacheGet().then(hit => {
           if (hit) { console.info('[변환 캐시 사용]'); this.lastConvertCached = true; return hit; }
-          const keep = arrayBuf.slice(0);
+          const keep = staticHost ? arrayBuf : arrayBuf.slice(0);      // 서버가 없는 주소는 서버 방식으로 다시 시도할 일이 없으니 복사본을 만들지 않는다(원본을 그대로 작업자에게 넘김)
           const first = (local && !isDxf) ? () => viaServer(keep).catch((e1) => { console.warn('[서버 변환 실패 → 브라우저 wasm]', e1.message); return viaWasm(arrayBuf).catch((e2) => { throw new Error(`서버 변환 실패: ${e1.message} / 브라우저 변환 실패: ${e2.message}`); }); })
+                            : staticHost ? () => viaWasm(keep).catch((e1) => { throw new Error(`브라우저 변환 실패: ${e1.message}`); })
                             : () => viaWasm(keep).catch((e1) => { console.warn('[wasm 변환 실패 → 서버 방식 시도]', e1.message); return viaServer(arrayBuf).catch((e2) => { throw new Error(`브라우저 변환 실패: ${e1.message} / 서버 변환 실패: ${e2.message}`); }); });
-          return first().then(async (out) => { await cachePut(out.slice(0)); return out; });
+          return first().then(async (out) => { await cachePut(out); return out; });                // IndexedDB 저장은 복사해서 저장하므로 미리 복사할 필요 없음
         }).then(v => { stop(); return v; }, e => { stop(); throw e; });
       }
 
@@ -922,9 +924,9 @@
               // 파일 확인용 지문: 폰과 PC 의 같은 이름 파일이 정말 같은 내용인지 비교할 수 있게 크기·버전·SHA-256 앞부분을 보여 준다.
               let fp = '';
               try {
-                const b = this.srcBuf || new ArrayBuffer(0), u = new Uint8Array(b, 0, Math.min(6, b.byteLength));
-                const hex = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', b)), x => x.toString(16).padStart(2, '0')).join('');
-                fp = `\n\n[파일 확인용] ${b.byteLength.toLocaleString()}바이트 · 버전 ${String.fromCharCode(...u)} · SHA-256 ${hex.slice(0, 12)}\n(PC 의 같은 파일 값과 비교해 보세요. 다르면 폰에 있는 파일이 PC 파일과 다른 것입니다)`;
+                const f = this.lastFp;
+                if (!f) throw new Error('지문 없음');
+                fp = `\n\n[파일 확인용] ${f.size.toLocaleString()}바이트 · 버전 ${f.ver} · SHA-256 ${f.hash}\n(PC 의 같은 파일 값과 비교해 보세요. 다르면 폰에 있는 파일이 PC 파일과 다른 것입니다)`;
               } catch (e) { /* 지문을 못 구해도 오류는 보여 준다 */ }
               alert(`DWG 도면 변환 실패: ${err.message}${fp}`);
             });
