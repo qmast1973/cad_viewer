@@ -68,19 +68,49 @@ async def main():
                 await touch('touchStart', [xy]); await touch('touchEnd', [])
                 await asyncio.sleep(0.35)
 
+            FING = {'p': None}                                             # 마지막 손가락 위치(화면 좌표). 커서는 손가락이 움직인 만큼만 움직이므로 시험도 같은 방식으로 조준한다.
+
             async def drag(start, end, steps=4):
                 await touch('touchStart', [start])
+                FING['p'] = start
                 for k in range(1, steps + 1):
                     t = k / steps
-                    await touch('touchMove', [(start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t)])
+                    FING['p'] = (start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t)
+                    await touch('touchMove', [FING['p']])
                     await asyncio.sleep(0.06)
                 await asyncio.sleep(0.12)
+
+            async def canvas_origin():
+                return await ev("(()=>{const r=document.querySelector('#cad-canvas').getBoundingClientRect();return [r.left,r.top]})()")
+
+            async def cursor_page():
+                st = await state(); rc = await canvas_origin()
+                c = st['cross'] or st['mem']
+                return None if c is None else (c['x'] + rc[0], c['y'] + rc[1])
+
+            async def nudge_to(target):
+                """누른 채로 손가락을 움직여 커서가 target(화면 좌표)에 오게 한다(손가락이 움직인 만큼만 커서가 움직임)."""
+                cur = await cursor_page()
+                nf = (FING['p'][0] + target[0] - cur[0], FING['p'][1] + target[1] - cur[1])
+                await touch('touchMove', [nf]); FING['p'] = nf
+                await asyncio.sleep(0.3)
+
+            async def aim_page(target, far=60):
+                """커서가 target(화면 좌표)에 오도록 새로 짚어 끈다. 기억한 커서 자리가 있으면 거기서 이어서, 없으면 먼 곳에서 끌어 온다. 손은 안 뗌."""
+                cur = await cursor_page()
+                if cur is None:
+                    await drag((target[0] + far, target[1] + far), target)
+                else:
+                    start = (cur[0] + far, cur[1] + far)                    # 커서와 전혀 다른 곳을 짚는다(튀지 않아야 함)
+                    end = (start[0] + target[0] - cur[0], start[1] + target[1] - cur[1])
+                    await drag(start, (end[0] + 14, end[1]))                # 커서가 이미 목표 근처여도 손가락은 6px 넘게 움직여 '끌기'로 인식되게(톡이 아니라)
+                    await touch('touchMove', [end]); FING['p'] = end
+                    await asyncio.sleep(0.15)
 
             async def aim_at(world, dx=5, dy=8, far=60):
                 """손가락이 십자선 자리(목표 점 + (dx,dy)px 빗나감)에 닿도록, 먼 곳에서 끌어 온다. 손은 안 뗌."""
                 sx, sy = await toscreen(world)
-                fx, fy = sx + dx, sy + OFFSET + dy
-                await drag((fx + far, fy + far), (fx, fy))
+                await aim_page((sx + dx, sy + OFFSET + dy), far)
 
             await send('Emulation.setDeviceMetricsOverride', {'width': 420, 'height': 860, 'deviceScaleFactor': 2, 'mobile': True})
             await send('Emulation.setTouchEmulationEnabled', {'enabled': True, 'maxTouchPoints': 5})
@@ -125,8 +155,7 @@ async def main():
             await asyncio.sleep(0.5)
             for _ in range(3):                                             # 끌어 가며 십자선 위치(pt) 와 고무줄 끝(hover) 이 같은지(손가락 밑으로 튀지 않는지)
                 bx0, by0 = await toscreen((100, 100))
-                await touch('touchMove', [(bx0 + 6 + _, by0 + OFFSET + 8 + _)])
-                await asyncio.sleep(0.3)
+                await nudge_to((bx0 + 6 + _, by0 + OFFSET + 8 + _))
                 st = await state()
                 same_pt = st['hover'] is not None and st['pt'] is not None and abs(st['hover'][0] - st['pt'][0]) < 1e-6 and abs(st['hover'][1] - st['pt'][1]) < 1e-6
                 check(f"고무줄 끝이 십자선 위치를 따라감(손가락 밑으로 튀지 않음) #{_ + 1}", same_pt, (st['hover'], st['pt']))
@@ -135,17 +164,15 @@ async def main():
             recs = await ev("window.cadTools.records()")
             check("둘째 점에서 손을 떼면 거리 기록(141.42)", len(recs) == 1 and abs(recs[0]['value'] - math.hypot(100, 100)) < 1e-3, recs)
 
-            # ④ 잘못 찍었으면: 끝점 B 위에 십자선을 올리고 끌어 다른 끝점 C=(100,40)으로 옮기면 값이 바뀜
+            # ④ 잘못 찍었으면: 커서를 끝점 B 위에 두고 길게 눌러 점을 잡고, 다른 끝점 C=(100,40)으로 옮기면 값이 바뀜
             bx, by = await toscreen((100, 100))
             cx, cy = await toscreen((100, 40))
-            await touch('touchStart', [(bx + 2, by + OFFSET + 2)])           # 십자선이 B 점 위에 올라감(점을 잡음)
-            await asyncio.sleep(0.12)
+            # (③ 에서 마지막으로 찍은 점 B 위에 커서가 남아 있다)
+            await touch('touchStart', [(200, 640)]); FING['p'] = (200, 640)      # 커서와 전혀 다른 곳을 짚고 길게 누름
+            await asyncio.sleep(0.7)
             st = await state()
-            check("찍어 둔 점 위에 십자선을 올리면 그 점을 잡음", st['grab'] is True, st)
-            for k in (0.4, 0.8, 1.0):
-                await touch('touchMove', [(bx + (cx - bx) * k + 3, by + (cy - by) * k + OFFSET + 5)])
-                await asyncio.sleep(0.08)
-            await asyncio.sleep(0.12)
+            check("찍어 둔 점 위에 커서를 두고 길게 누르면 그 점을 잡음", st['grab'] is True, st)
+            await nudge_to((cx + 3, cy + OFFSET + 5))
             await touch('touchEnd', [])
             await asyncio.sleep(0.4)
             recs = await ev("window.cadTools.records()")
@@ -160,7 +187,7 @@ async def main():
 
             # ⑥ 스냅이 없는 곳에서 손을 떼면 십자선이 남고 [여기에 찍기] 로 확정
             mx, my = await toscreen((30, 150))
-            await drag((mx + 50, my + OFFSET + 50), (mx, my + OFFSET))
+            await aim_page((mx, my + OFFSET))
             await touch('touchEnd', [])
             await asyncio.sleep(0.4)
             st = await state()
@@ -199,17 +226,17 @@ async def main():
             await touch('touchEnd', [])
             await asyncio.sleep(0.3)
 
-            # ⑦-2 새 조작 방식: 손가락 위 70px 커서 · 다시 짚어도 커서가 튀지 않음(상대 이동) · 톡 누르면 건너뜀 · 길게 누르면 정밀 모드
-            await ev("window.cadTools.setTool(null); window.cadTools.setTool('dist'); window.cadTools.touch.set({off:70})")
+            # ⑦-2 조작 방식: 처음에만 손가락 위 70px · 다시 짚어도 커서가 튀지 않음(상대 이동) · 점을 찍은 뒤에도 커서 자리 기억 · 한 번 톡은 무시, 두 번 톡은 건너뜀 · 길게 누르면 정밀
+            await ev("window.cadTools.setTool(null); window.cadTools.setTool('dist'); window.cadTools.touch.reset(); window.cadTools.touch.set({off:70})")
+            rc = await canvas_origin()
             sx, sy = await toscreen((-60, 170))                                  # 스냅이 없는 빈 곳(도면 바깥 왼쪽 위)
             fx, fy = sx + 120, sy + 150
             print('   (시험 위치)', round(sx), round(sy), '→ 손가락', round(fx), round(fy), flush=True)
             await touch('touchStart', [(fx, fy)])
             await asyncio.sleep(0.1)
-            rc = await ev("(()=>{const r=document.querySelector('#cad-canvas').getBoundingClientRect();return [r.left,r.top]})()")   # 커서 좌표는 캔버스 기준, 손가락은 화면 기준
             c0 = (await state())['cross']
             c0p = c0 and {'x': c0['x'] + rc[0], 'y': c0['y'] + rc[1]}
-            check("새로 짚으면 커서가 손가락 위 70px 에 생김", c0p is not None and abs(c0p['x'] - fx) < 2 and abs(c0p['y'] - (fy - 70)) < 2, c0p)
+            check("맨 처음 짚으면 커서가 손가락 위 70px 에 생김", c0p is not None and abs(c0p['x'] - fx) < 2 and abs(c0p['y'] - (fy - 70)) < 2, c0p)
             await touch('touchMove', [(fx + 30, fy + 20)]); await asyncio.sleep(0.15)
             await touch('touchMove', [(fx + 60, fy + 40)]); await asyncio.sleep(0.2)
             await touch('touchEnd', []); await asyncio.sleep(0.4)
@@ -224,14 +251,27 @@ async def main():
             check("그 상태로 끌면 움직인 만큼(-25,+10)만 따라감", abs(c3['x'] - (c1['x'] - 25)) < 3 and abs(c3['y'] - (c1['y'] + 10)) < 3, (c1, c3))
             await touch('touchEnd', []); await asyncio.sleep(0.4)
             tx, ty = fx - 80, fy - 200
-            await touch('touchStart', [(tx, ty)]); await touch('touchEnd', []); await asyncio.sleep(0.4)
+            await touch('touchStart', [(tx, ty)]); await touch('touchEnd', []); await asyncio.sleep(0.5)
             c4 = (await state())['cross']
-            check("톡 누르면 커서가 그 자리로 건너뜀", c4 is not None and abs(c4['x'] + rc[0] - tx) < 3 and abs(c4['y'] + rc[1] - ty) < 3, (c4, (tx, ty)))
-            await touch('touchStart', [(fx, fy)]); await asyncio.sleep(0.7)
+            check("한 번 톡 누르면 커서가 움직이지 않음(실수로 튀지 않게)", c4 is not None and abs(c4['x'] - c3['x']) < 1 and abs(c4['y'] - c3['y']) < 1, (c3, c4))
+            await touch('touchStart', [(tx, ty)]); await touch('touchEnd', []); await asyncio.sleep(0.12)
+            await touch('touchStart', [(tx, ty)]); await touch('touchEnd', []); await asyncio.sleep(0.5)
+            c5 = (await state())['cross']
+            check("두 번 톡 누르면 커서가 그 자리로 건너뜀", c5 is not None and abs(c5['x'] + rc[0] - tx) < 3 and abs(c5['y'] + rc[1] - ty) < 3, (c5, (tx, ty)))
+            # 취소(또는 점 확정)로 커서를 치워도 위치는 기억하고, 다음에 아무 곳을 짚어도 그 자리에서 이어감
+            mem0 = (await state())['cross']
+            await ev("window.cadTools.touch.set({})")
+            await tap(await center('tpCancel'))
+            st = await state()
+            check("[취소] 뒤 커서는 숨겨지지만 마지막 자리를 기억함", st['cross'] is None and st['mem'] is not None and abs(st['mem']['x'] - mem0['x']) < 1 and abs(st['mem']['y'] - mem0['y']) < 1, st)
+            await touch('touchStart', [(fx + 150, fy + 90)]); await asyncio.sleep(0.15)
+            c6 = (await state())['cross']
+            check("취소 뒤 다시 짚어도 커서가 손가락 자리로 튀지 않고 기억한 자리에서 시작", c6 is not None and abs(c6['x'] - mem0['x']) < 1 and abs(c6['y'] - mem0['y']) < 1, (mem0, c6))
+            await asyncio.sleep(0.7)
             info = await ev("document.getElementById('tp-info').textContent")
             check("길게 누르면 정밀 모드 안내가 뜸", '정밀' in info, info)
             a0 = (await state())['cross']
-            await touch('touchMove', [(fx + 40, fy)]); await asyncio.sleep(0.25)
+            await touch('touchMove', [(fx + 150 + 40, fy + 90)]); await asyncio.sleep(0.25)
             a1 = (await state())['cross']
             check("정밀 모드에서는 손가락 40px 이동이 커서 14px 이동(35%)", abs((a1['x'] - a0['x']) - 14) < 2, (a0, a1))
             await touch('touchEnd', []); await asyncio.sleep(0.3)
