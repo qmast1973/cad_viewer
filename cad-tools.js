@@ -727,6 +727,7 @@
       const f = tpFinger(e), gain = TP.grab ? 1 : (TP.long ? 0.35 : 1), { W, H } = size();
       const nx = clamp(TP.cross.x + (f.x - TP.f.x) * gain, 0, W), ny = clamp(TP.cross.y + (f.y - TP.f.y) * gain, 0, H);
       TP.f = f; TP.cross.x = nx; TP.cross.y = ny;                            // 손가락이 움직인 만큼만 커서를 옮긴다
+      tpCursor();                                                            // 화면 십자 커서는 입력마다 바로 옮긴다(스냅 계산·돋보기는 아래에서 간격을 두고) → 큰 도면에서도 끊겨 보이지 않음
       const nw = performance.now(); if (nw - TP.last < (isBig() ? 100 : 40)) return; TP.last = nw; tpAim(nx, ny);
     });
     const tpEnd = (e) => {
@@ -738,7 +739,7 @@
       TP.down = false; TP.aim = false; TP.grab = null; TP.start = null; TP.long = false; TP.snapInfo = '';
       if (!(TP.cross && touchTool())) { tpShow(); return; }
       if (wasAim && !grab && !moved && !wasLong && dur < 450 && TP.f) {         // 톡: 두 번 연달아 톡 하면 커서가 그 자리로 건너뜀, 한 번은 아무 일 없음(실수로 튀지 않게)
-        const dbl = TP.tapP && now - TP.tapT < 380 && Math.hypot(TP.f.x - TP.tapP.x, TP.f.y - TP.tapP.y) < 40;
+        const dbl = TP.tapP && now - TP.tapT < 300 && Math.hypot(TP.f.x - TP.tapP.x, TP.f.y - TP.tapP.y) < 30;
         if (dbl) { TP.tapT = 0; TP.tapP = null; tpAim(TP.f.x, TP.f.y); if (navigator.vibrate) navigator.vibrate(10); }
         else { TP.tapT = now; TP.tapP = { x: TP.f.x, y: TP.f.y }; }
         tpShow(); return;
@@ -754,6 +755,7 @@
       }
       tpShow();                                               // 스냅이 없으면 커서를 남기고 [여기에 찍기] 로 확정/다시 끌어서 조정
     };
+    canvas.addEventListener('contextmenu', (e) => { if (touchTool() || e.pointerType === 'touch') e.preventDefault(); });   // 길게 누르면 뜨는 메뉴가 터치를 끊는 것 방지
     canvas.addEventListener('pointerup', tpEnd); canvas.addEventListener('pointercancel', tpEnd);
     // 두 손가락으로 화면을 옮기거나 확대하면 커서는 화면 위 같은 자리에 남고, 그 아래 도면이 바뀌므로 스냅·점 위치를 다시 계산한다.
     let reaimRaf = 0;

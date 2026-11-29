@@ -250,10 +250,22 @@ async def main():
             c3 = (await state())['cross']
             check("그 상태로 끌면 움직인 만큼(-25,+10)만 따라감", abs(c3['x'] - (c1['x'] - 25)) < 3 and abs(c3['y'] - (c1['y'] + 10)) < 3, (c1, c3))
             await touch('touchEnd', []); await asyncio.sleep(0.4)
+            # 손가락을 짚은 채 빠르게 여러 번 움직여도 화면 커서(DOM)가 내부 커서 위치와 항상 같은 곳에 있고, 손가락 자리로 왔다 갔다 하지 않음
+            await touch('touchStart', [(gx, gy)]); await asyncio.sleep(0.12)
+            bad = 0; worst = 0
+            for k in range(1, 13):
+                await touch('touchMove', [(gx + k * 4, gy - k * 3)])
+                await asyncio.sleep(0.012)                                     # 계산 간격(40ms)보다 짧게 연달아 움직임
+                dd = await ev("(()=>{const e=document.getElementById('tp-cur'),c=window.cadTools.touch.state().cross,cv=document.querySelector('#cad-canvas');return [parseFloat(e.style.left)-cv.offsetLeft-c.x, parseFloat(e.style.top)-cv.offsetTop-c.y]})()")
+                worst = max(worst, abs(dd[0]), abs(dd[1]))
+                if abs(dd[0]) > 1.5 or abs(dd[1]) > 1.5: bad += 1
+            await touch('touchEnd', []); await asyncio.sleep(0.4)
+            check("빠르게 끌어도 화면 십자 커서가 내부 커서 위치와 항상 같음(끊기거나 손가락 쪽으로 왔다 갔다 안 함)", bad == 0, f"어긋난 횟수 {bad}, 최대 {worst:.1f}px")
             tx, ty = fx - 80, fy - 200
+            cb = (await state())['cross']
             await touch('touchStart', [(tx, ty)]); await touch('touchEnd', []); await asyncio.sleep(0.5)
             c4 = (await state())['cross']
-            check("한 번 톡 누르면 커서가 움직이지 않음(실수로 튀지 않게)", c4 is not None and abs(c4['x'] - c3['x']) < 1 and abs(c4['y'] - c3['y']) < 1, (c3, c4))
+            check("한 번 톡 누르면 커서가 움직이지 않음(실수로 튀지 않게)", c4 is not None and abs(c4['x'] - cb['x']) < 1 and abs(c4['y'] - cb['y']) < 1, (cb, c4))
             await touch('touchStart', [(tx, ty)]); await touch('touchEnd', []); await asyncio.sleep(0.12)
             await touch('touchStart', [(tx, ty)]); await touch('touchEnd', []); await asyncio.sleep(0.5)
             c5 = (await state())['cross']
