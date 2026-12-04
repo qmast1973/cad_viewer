@@ -46,7 +46,7 @@ def main():
     # 1. 로컬 HTTP 서버 확인 또는 실행
     server_proc = None
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/index.html", timeout=1):
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/index.html?sample=1", timeout=1):
             print(f"[*] 기존 로컬 서버가 포트 {PORT}에서 실행 중입니다 (재사용).")
     except Exception:
         server_proc = subprocess.Popen(
@@ -68,7 +68,7 @@ def main():
         "--disable-gpu",
         "--no-first-run",
         "--no-default-browser-check",
-        f"http://127.0.0.1:{PORT}/index.html"
+        f"http://127.0.0.1:{PORT}/index.html?sample=1"
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(f"[*] Edge 헤드리스 실행됨 (디버그 포트: {DEBUG_PORT})")
 

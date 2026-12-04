@@ -11,11 +11,28 @@
   };
 
   const css = `
-  .floating-tools{position:absolute;left:12px;bottom:40px;display:flex;flex-direction:column;gap:4px;background:var(--panel-bg);padding:5px;border-radius:8px;border:1px solid var(--panel-border);backdrop-filter:blur(8px);z-index:12;box-shadow:0 4px 12px rgba(0,0,0,.25)}
-  .floating-tools .btn{width:46px;height:30px;padding:0;font-size:11px}
+  .floating-tools{position:absolute;left:12px;bottom:40px;display:flex;flex-direction:column;gap:2px;background:var(--panel-bg);padding:6px;border-radius:12px;border:1px solid var(--panel-border);backdrop-filter:blur(8px);z-index:12;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+  .floating-tools .btn{width:54px;height:44px;padding:0;flex-direction:column;gap:3px;font-size:10.5px;line-height:1;border-color:transparent;background:transparent;border-radius:8px}
+  .floating-tools .btn svg{width:18px;height:18px;flex:none}
+  .floating-tools .btn:hover{background:var(--btn-hover)}
+  .floating-tools .btn.active{background:var(--accent-color);border-color:var(--accent-color);color:#fff}
+  .floating-tools .sep{height:1px;background:var(--panel-border);margin:3px 8px}
+  body.start-mode .floating-tools,body.start-mode #cad-panel{display:none!important}
+  @media (max-width:640px){.floating-tools{left:6px;padding:4px}.floating-tools .btn{width:44px;height:38px;font-size:9.5px}.floating-tools .btn svg{width:16px;height:16px}}
   #cad-tools-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
-  #cad-panel{position:absolute;left:68px;bottom:40px;width:320px;max-height:62%;display:none;flex-direction:column;gap:6px;background:var(--panel-bg);border:1px solid var(--panel-border);border-radius:8px;padding:10px;z-index:13;backdrop-filter:blur(10px);box-shadow:0 6px 18px rgba(0,0,0,.3);font-size:12px}
+  #cad-panel{position:absolute;left:80px;bottom:40px;width:320px;max-height:min(62%,420px);display:none;flex-direction:column;gap:6px;background:var(--panel-bg);border:1px solid var(--panel-border);border-radius:8px;padding:10px;z-index:13;backdrop-filter:blur(10px);box-shadow:0 6px 18px rgba(0,0,0,.3);font-size:12px}
   #cad-panel.open{display:flex}
+  #snap-bar{position:absolute;left:84px;right:84px;bottom:6px;margin:0 auto;width:max-content;max-width:min(1040px,calc(100% - 168px));display:none;flex-wrap:wrap;gap:4px;align-items:center;justify-content:center;background:var(--panel-bg);border:1px solid var(--panel-border);border-radius:12px;padding:4px 8px;z-index:12;backdrop-filter:blur(8px);box-shadow:0 4px 12px rgba(0,0,0,.25);font-size:11px}
+  #snap-bar.open{display:flex}
+  #snap-bar .ttl{color:var(--text-muted);font-weight:600;padding:0 4px 0 2px}
+  #snap-bar label.chip{position:relative;display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:12px;border:1px solid var(--panel-border);background:var(--btn-bg);color:var(--text-muted);cursor:pointer;white-space:nowrap;user-select:none}
+  #snap-bar label.chip input{position:absolute;opacity:0;width:0;height:0;pointer-events:none}
+  #snap-bar label.chip:hover{background:var(--btn-hover)}
+  #snap-bar label.chip:has(input:checked){background:rgba(0,132,255,.22);border-color:var(--accent-color);color:var(--text-main)}
+  #snap-bar label.chip.master:has(input:checked){background:var(--accent-color);border-color:var(--accent-color);color:#fff}
+  #snap-bar select{height:24px;font-size:11px;border-radius:12px;border:1px solid var(--panel-border);background:var(--btn-bg);color:var(--text-main);padding:0 6px}
+  body.start-mode #snap-bar{display:none!important}
+  @media (max-width:640px){#snap-bar{left:54px;right:56px;max-width:none}}
   #cad-panel h4{font-size:13px;display:flex;justify-content:space-between;align-items:center}
   #cad-panel input[type=text],#cad-panel select{height:28px;border-radius:6px;border:1px solid var(--panel-border);background:var(--btn-bg);color:var(--text-main);padding:0 8px;font-size:12px;width:100%;user-select:text}
   #cad-panel label{display:flex;align-items:center;gap:6px;color:var(--text-muted)}
@@ -51,6 +68,7 @@
     app.textFont = store.get('font', '"Malgun Gothic", "맑은 고딕"');
     app.textScale = store.get('scale', 1);
     app.textsOn = store.get('textsOn', true);
+    app.textTiny = store.get('tiny', true);                        // 아주 작은 글자도 표시(멀리서 보면 점처럼). 끄면 4px 미만은 건너뜀
     app.textFixed = store.get('fixed', false);                    // 확대해도 글자 크기 고정(선택, 기본은 캐드처럼 도면과 같이 커지고 작아짐)
 
     const T = {
@@ -987,10 +1005,56 @@
     const defs = [['find', '찾기', '글자 찾기'], ['dist', '거리', '두 점 거리 (끝점 자동 맞춤)'], ['path', '연속', '여러 점을 차례로 찍어 구간별 길이와 합계 (Enter/더블클릭/완료 단추로 끝)'], ['area', '면적', '여러 점으로 면적·둘레 (Enter/더블클릭 완료)'], ['coord', '좌표', '점 좌표 보기'],
       ['sel', '선택', '부품(블록) 선택 — 누르면 고르고 정보 표시, 같은 자리를 다시 누르면 겹친 다음 부품, Shift 로 여러 개'], ['edit', '편집', '부품 이동(M)·복사(CO) — 원본은 그대로, 새 DXF 로 저장'], ['zoomwin', '영역', '끌어서 영역 확대'], ['prev', '이전', '이전 보기'], ['font', '글꼴', '글자 표시·글꼴 설정'], ['png', 'PNG', '지금 화면을 PNG로 저장']];
     const btns = {};
-    defs.forEach(([k, txt, tip]) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = txt; b.title = tip; b.dataset.k = k; bar.appendChild(b); btns[k] = b; });
+    const IC = {
+      zoomwin: '<rect x="4" y="4" width="16" height="16" rx="2" stroke-dasharray="3 2.5"/><path d="M12 9v6M9 12h6"/>',
+      prev: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+      find: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l6 6"/>',
+      sel: '<path d="M5 3l14 7-6 2-2 6z"/>',
+      dist: '<path d="M4 20L20 4"/><path d="M4 15v5h5M15 4h5v5"/>',
+      path: '<path d="M3 18l5-9 5 5 8-10"/><circle cx="3" cy="18" r="1.4"/><circle cx="8" cy="9" r="1.4"/><circle cx="13" cy="14" r="1.4"/><circle cx="21" cy="4" r="1.4"/>',
+      area: '<path d="M4 18l3-12 13 3-2 10z"/>',
+      coord: '<circle cx="12" cy="12" r="2.5"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/>',
+      edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+      font: '<path d="M4 19l6-14 6 14M6.5 14h7"/><path d="M18 11h3M19.5 11v8"/>',
+      png: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M21 16l-5-5-9 9"/>'
+    };
+    // 묶음: 보기 | 찾기·선택 | 측정 | 편집 | 출력 (묶음 사이에 가는 구분선)
+    const GROUPS = [['zoomwin', 'prev'], ['find', 'sel'], ['dist', 'path', 'area', 'coord'], ['edit'], ['font', 'png']];
+    const byKey = {}; defs.forEach((d) => { byKey[d[0]] = d; });
+    GROUPS.forEach((g, gi) => {
+      if (gi) { const sp = document.createElement('div'); sp.className = 'sep'; bar.appendChild(sp); }
+      g.forEach((k) => {
+        const [, txt, tip] = byKey[k];
+        const b = document.createElement('button'); b.className = 'btn'; b.title = tip; b.dataset.k = k;
+        b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + IC[k] + '</svg><span>' + txt + '</span>';
+        bar.appendChild(b); btns[k] = b;
+      });
+    });
     view.appendChild(bar);
     const panel = document.createElement('div'); panel.id = 'cad-panel'; view.appendChild(panel);
     let panelKind = null;
+
+    // 스냅 막대: 아래쪽 상태 표시줄 바로 위에 고정된 가는 한 줄(창이 커져도 크기는 그대로, 켜진 것만 파랗게)
+    const snapBar = document.createElement('div'); snapBar.id = 'snap-bar'; view.appendChild(snapBar);
+    const SNAP_CHIPS = [['snOn', 'on', '스냅'], ['snEnd', 'end', '끝점 □'], ['snMid', 'mid', '중점 △'], ['snInt', 'int', '교차 ×'], ['snPer', 'per', '수직 ㄴ'], ['snNea', 'nea', '가까운점 ⧖'], ['snPol', 'pol', '극좌표 +'], ['snTrk', 'trk', '추적 ┄'],
+      ['snOrtho', 'ortho', '직교(F8)'], ['snCen', 'cen', '중심 ◯'], ['snQua', 'qua', '사분점 ◇'], ['snIns', 'ins', '삽입점 ⊕'], ['snTan', 'tan', '접점 ◌'], ['snExt', 'ext', '연장 ┄']];
+    function renderSnapBar() {
+      const show = ['dist', 'path', 'area', 'coord', 'edit'].includes(T.tool);
+      snapBar.classList.toggle('open', show);
+      if (show) {
+        const html = '<span class="ttl">스냅</span>' + SNAP_CHIPS.slice(1).map(([id, k, n]) => `<label class="chip"><input type="checkbox" id="${id}" ${SNAP[k] ? 'checked' : ''}>${n}</label>`).join('')
+          + `<label class="chip master" title="스냅 전체 켜기/끄기 (F3)"><input type="checkbox" id="snOn" ${SNAP.on ? 'checked' : ''}>전체</label>`
+          + `<select id="snPolStep" title="극좌표 각도 눈금">${[90, 45, 30, 15].map((v) => `<option value="${v}"${SNAP.polStep === v ? ' selected' : ''}>${v}°</option>`).join('')}</select>`;
+        if (snapBar._html !== html) { snapBar.innerHTML = html; snapBar._html = html; }
+      }
+      panel.style.bottom = (show ? snapBar.offsetHeight + 14 : 40) + 'px';   // 스냅 막대가 있으면 측정 창은 그 위에 쌓는다
+    }
+    snapBar.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.id === 'snPolStep') { SNAP.polStep = +t.value; store.set('snapPolStep', SNAP.polStep); return; }
+      const c = SNAP_CHIPS.find((x) => x[0] === t.id); if (!c) return;
+      SNAP[c[1]] = t.checked; store.set('snap' + c[1][0].toUpperCase() + c[1].slice(1), SNAP[c[1]]); snapBar._html = null; renderSnapBar();
+    });
 
     function setTool(t) {
       if (t && !isLite() && t !== 'prev' && t !== 'png') { toast('큰 도면(DWG·DXF) 모드에서 쓸 수 있습니다'); return; }
@@ -1020,7 +1084,7 @@
 
     function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
     function renderPanel() {
-      syncBtns(); if (typeof tpShow === 'function') tpShow();
+      syncBtns(); renderSnapBar(); if (typeof tpShow === 'function') tpShow();
       if (!panel.classList.contains('open')) return;
       if (panelKind === 'find') {
         const f = T.find, o = f.opts;
@@ -1043,16 +1107,13 @@
         const hint = { dist: '두 점을 차례로 누르세요 (끝점에 자동으로 붙습니다)', path: '점을 차례로 누르세요(구간 길이·합계가 표시됩니다) · Enter·더블클릭·[측정 완료]로 끝내세요 · Backspace 한 점 취소', area: '점을 차례로 누르고 Enter 또는 더블클릭으로 끝내세요 · Backspace 한 점 취소', coord: '좌표를 볼 점을 누르세요' }[T.tool] || '아래 측정 도구를 고르세요';
         panel.innerHTML = `<h4>측정 <button class="btn btn-icon-only" id="pClose" style="border:none;height:22px;width:22px">✕</button></h4>
           <div class="muted">${hint}${T.tool === 'area' ? ` · 현재 ${T.pts.length}점` : ''}${T.tool === 'path' ? ` · 현재 ${T.pts.length}점 · 합계 ${fmt(polyLen(T.pts, false))}` : ''}</div>
-          <div class="row" style="gap:10px;flex-wrap:wrap"><label><input type="checkbox" id="snOn" ${SNAP.on ? 'checked' : ''}>스냅</label><label><input type="checkbox" id="snEnd" ${SNAP.end ? 'checked' : ''}>끝점 □</label><label><input type="checkbox" id="snMid" ${SNAP.mid ? 'checked' : ''}>중점 △</label><label><input type="checkbox" id="snInt" ${SNAP.int ? 'checked' : ''}>교차 ×</label><label><input type="checkbox" id="snPer" ${SNAP.per ? 'checked' : ''}>수직 ㄴ</label><label><input type="checkbox" id="snNea" ${SNAP.nea ? 'checked' : ''}>가까운점 ⧖</label><label><input type="checkbox" id="snPol" ${SNAP.pol ? 'checked' : ''}>극좌표 +</label><label><input type="checkbox" id="snTrk" ${SNAP.trk ? 'checked' : ''}>추적 ┄</label><label><input type="checkbox" id="snOrtho" ${SNAP.ortho ? 'checked' : ''}>직교(F8)</label><label><input type="checkbox" id="snCen" ${SNAP.cen ? 'checked' : ''}>중심 ◯</label><label><input type="checkbox" id="snQua" ${SNAP.qua ? 'checked' : ''}>사분점 ◇</label><label><input type="checkbox" id="snIns" ${SNAP.ins ? 'checked' : ''}>삽입점 ⊕</label><label><input type="checkbox" id="snTan" ${SNAP.tan ? 'checked' : ''}>접점 ◌</label><label><input type="checkbox" id="snExt" ${SNAP.ext ? 'checked' : ''}>연장 ┄</label><select id="snPolStep" title="극좌표 각도 눈금" style="height:22px;font-size:11px">${[90, 45, 30, 15].map((v) => `<option value="${v}"${SNAP.polStep === v ? ' selected' : ''}>${v}°</option>`).join('')}</select></div>
           <div class="muted">터치: 커서는 손가락이 움직인 만큼만 따라오고 손가락 자리로 튀지 않습니다 · 두 번 톡 누르면 그 자리로 이동 · 길게 누르면 정밀 모드(커서가 찍은 점 위면 그 점 이동)</div>
           <div class="row" style="gap:10px;flex-wrap:wrap"><label>커서 간격 <select id="tpOff" style="height:22px;font-size:11px">${[[0, '손가락 위치'], [40, '위 40px'], [70, '위 70px'], [100, '위 100px']].map(([v, n]) => `<option value="${v}"${TP.off === v ? ' selected' : ''}>${n}</option>`).join('')}</select></label><label>돋보기 <select id="tpLz" style="height:22px;font-size:11px">${[1.5, 1.8, 2.5, 3].map((v) => `<option value="${v}"${LOUPE.zoom === v ? ' selected' : ''}>${v}배</option>`).join('')}</select></label></div>
           <div class="row">${T.tool === 'area' ? '<button class="btn" id="mDone">면적 완료</button>' : ''}${T.tool === 'path' ? '<button class="btn" id="mDone">측정 완료</button>' : ''}<button class="btn" id="mClear">기록 지우기</button><button class="btn" id="mCsv">CSV 저장</button></div>
           <div class="list">${T.records.map((r, i) => `<div class="item"><b>${i + 1}</b><span>${r.type === '길이' ? `길이 합계 ${fmt(r.value)} (${r.pts.length - 1}구간: ${r.pts.slice(1).map((p, k) => fmt(dist2(r.pts[k], p))).join(' + ')})` : r.type === '거리' ? `거리 ${fmt(r.value)} (ΔX ${fmt(r.dx)}, ΔY ${fmt(r.dy)}, ${r.angle.toFixed(1)}°)` : r.type === '면적' ? `면적 ${fmt(r.value)} · 둘레 ${fmt(r.perimeter)}` : `X ${fmt(r.x)}, Y ${fmt(r.y)}`}</span></div>`).join('') || '<span class="muted">기록이 없습니다</span>'}</div>
           <div class="muted">값은 도면 단위(mm 도면이면 mm, 면적은 mm²)입니다.</div>`;
-        [['snOn', 'on', 'snapOn'], ['snEnd', 'end', 'snapEnd'], ['snMid', 'mid', 'snapMid'], ['snInt', 'int', 'snapInt'], ['snPer', 'per', 'snapPer'], ['snNea', 'nea', 'snapNea'], ['snPol', 'pol', 'snapPol'], ['snTrk', 'trk', 'snapTrk'], ['snOrtho', 'ortho', 'snapOrtho'], ['snCen', 'cen', 'snapCen'], ['snQua', 'qua', 'snapQua'], ['snIns', 'ins', 'snapIns'], ['snTan', 'tan', 'snapTan'], ['snExt', 'ext', 'snapExt']].forEach(([id, k, sk]) => { const el = $(id); if (el) el.onchange = (e) => { SNAP[k] = e.target.checked; store.set(sk, SNAP[k]); }; });
         if ($('tpOff')) $('tpOff').onchange = (e) => { TP.off = +e.target.value; store.set('tpOffset', TP.off); };
         if ($('tpLz')) $('tpLz').onchange = (e) => { LOUPE.zoom = +e.target.value; store.set('loupeZoom', LOUPE.zoom); if (TP.cross) tpLoupe(); };
-        if ($('snPolStep')) $('snPolStep').onchange = (e) => { SNAP.polStep = +e.target.value; store.set('snapPolStep', SNAP.polStep); };
         if ($('mDone')) $('mDone').onclick = () => { if (T.tool === 'path') finishPath(); else finishArea(); renderPanel(); };
         $('mClear').onclick = () => { T.records = []; T.pts = []; T.hover = null; T.dirty = true; renderPanel(); };
         $('mCsv').onclick = () => downloadCsv();
@@ -1094,11 +1155,13 @@
         const fonts = ['"Malgun Gothic", "맑은 고딕"', 'Gulim, 굴림', 'Batang, 바탕', 'Dotum, 돋움', 'Arial, sans-serif', '"Courier New", monospace'];
         panel.innerHTML = `<h4>글자 표시·글꼴 <button class="btn btn-icon-only" id="pClose" style="border:none;height:22px;width:22px">✕</button></h4>
           <label><input type="checkbox" id="fOn" ${app.textsOn ? 'checked' : ''}>글자 보이기</label>
+          <label><input type="checkbox" id="fTiny" ${app.textTiny !== false ? 'checked' : ''}>아주 작은 글자도 표시 (멀리서 보면 점처럼 보임)</label>
           <label><input type="checkbox" id="fFix" ${app.textFixed === true ? 'checked' : ''}>확대해도 글자 크기 고정 (끄면 캐드처럼 도면과 같이 커지고 작아짐)</label>
           <div>글꼴 <select id="fFont">${fonts.map((f) => `<option value='${f}' ${f === app.textFont ? 'selected' : ''}>${f.split(',')[0].replace(/"/g, '')}</option>`).join('')}</select></div>
           <div>크기 배율 <input type="range" id="fScale" min="50" max="200" step="10" value="${Math.round(app.textScale * 100)}"> <span id="fScaleV">${Math.round(app.textScale * 100)}%</span></div>
           <div class="muted">글자가 "?" 나 네모로 보이면 다른 글꼴로 바꿔 보세요. 도면 글꼴(SHX)은 시스템 글꼴로 대신 그립니다.</div>`;
         $('fOn').onchange = (e) => setFont({ on: e.target.checked });
+        $('fTiny').onchange = (e) => setFont({ tiny: e.target.checked });
         $('fFix').onchange = (e) => setFont({ fixed: e.target.checked });
         $('fFont').onchange = (e) => setFont({ font: e.target.value });
         $('fScale').oninput = (e) => { $('fScaleV').textContent = e.target.value + '%'; setFont({ scale: e.target.value / 100 }); };
@@ -1110,7 +1173,8 @@
       if (o.scale !== undefined) { app.textScale = o.scale; store.set('scale', o.scale); }
       if (o.on !== undefined) { app.textsOn = !!o.on; store.set('textsOn', !!o.on); }
       if (o.fixed !== undefined) { app.textFixed = !!o.fixed; store.set('fixed', !!o.fixed); }
-      app.textsDirty = true; return { font: app.textFont, scale: app.textScale, on: app.textsOn, fixed: app.textFixed };
+      if (o.tiny !== undefined) { app.textTiny = !!o.tiny; store.set('tiny', !!o.tiny); }
+      app.textsDirty = true; return { font: app.textFont, scale: app.textScale, on: app.textsOn, fixed: app.textFixed, tiny: app.textTiny };
     }
     function csvText() {
       const o = origin(); const rows = [['번호', '종류', '값', 'ΔX', 'ΔY', '각도', '둘레', 'X', 'Y']];

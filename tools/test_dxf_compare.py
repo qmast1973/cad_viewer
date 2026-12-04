@@ -14,7 +14,7 @@ async def main():
     srv = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT), '--bind', '127.0.0.1'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     prof = tempfile.mkdtemp()
     proc = subprocess.Popen([CHROME, '--headless=new', f'--remote-debugging-port={DBG}', f'--user-data-dir={prof}', '--disable-cache', '--mute-audio', '--no-first-run',
-                             '--window-size=1280,800', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu', f'http://127.0.0.1:{PORT}/index.html'])
+                             '--window-size=1280,800', '--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu', f'http://127.0.0.1:{PORT}/index.html?sample=1'])
     try:
         tabs = None
         for _ in range(30):                      # 크롬이 준비될 때까지 기다린다(고정 대기 대신)
@@ -45,7 +45,7 @@ async def main():
                 return np.array(Image.open(io.BytesIO(b)).convert('RGB')).astype(int)
             shots = {}
             for mode in ('new', 'old'):
-                await send('Page.navigate', {'url': f'http://127.0.0.1:{PORT}/index.html'})
+                await send('Page.navigate', {'url': f'http://127.0.0.1:{PORT}/index.html?sample=1'})
                 await asyncio.sleep(4)
                 if mode == 'old':     # wasm 작업자를 막아 예전 방식(renderDxf)으로 열리게 한다
                     await ev("window.Worker = undefined")
