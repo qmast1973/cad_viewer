@@ -30,7 +30,7 @@ async def main():
     prof = tempfile.mkdtemp()
     gpu_flags = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] if CPU else ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-software-rasterizer']
     proc = subprocess.Popen([CHROME, '--headless=new', f'--remote-debugging-port={DBG}', f'--user-data-dir={prof}', '--disable-cache', '--mute-audio', '--no-first-run',
-                             '--window-size=1280,800', *gpu_flags, f'http://127.0.0.1:{PORT}/index.html'])
+                             '--window-size=1280,800', *gpu_flags, f'http://127.0.0.1:{PORT}/index.html?sample=1'])
     result = {'file': Path(DWG).name[:30], 'format': 'v1(펼침)' if FLAT else 'v2(인스턴스)', 'mode': 'CPU' if CPU else 'GPU'}
     try:
         await asyncio.sleep(5)

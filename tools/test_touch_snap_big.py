@@ -9,7 +9,7 @@ CHROME = r'C:\Program Files\Google\Chrome\Application\chrome.exe'
 async def main():
     srv = subprocess.Popen(['node', os.path.join(ROOT, 'tools', 'server.js')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     prof = tempfile.mkdtemp()
-    proc = subprocess.Popen([CHROME, '--headless=new', f'--remote-debugging-port={DBG}', f'--user-data-dir={prof}', '--mute-audio', '--no-first-run', '--window-size=420,860', f'http://127.0.0.1:{PORT}/index.html'])
+    proc = subprocess.Popen([CHROME, '--headless=new', f'--remote-debugging-port={DBG}', f'--user-data-dir={prof}', '--mute-audio', '--no-first-run', '--window-size=420,860', f'http://127.0.0.1:{PORT}/index.html?sample=1'])
     try:
         await asyncio.sleep(4)
         tabs = json.loads(urllib.request.urlopen(f'http://127.0.0.1:{DBG}/json').read().decode())

@@ -319,6 +319,54 @@
       display: flex;
     }
 
+
+    /* 시작 화면: 도면을 열기 전에 보이는 첫 화면(끌어놓기·샘플 카드) */
+    #start-screen {
+      position: absolute;
+      inset: 0;
+      z-index: 30;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      overflow: auto;
+      background: radial-gradient(900px 420px at 50% 0%, rgba(0, 132, 255, 0.12), transparent 70%), var(--canvas-bg);
+    }
+    body.start-mode #start-screen { display: flex; }
+    body.start-mode .floating-views,
+    body.start-mode .floating-zoom,
+    body.start-mode .header-right,
+    body.start-mode #layerToggleBtn,
+    body.start-mode #sampleSelect { display: none !important; }
+    .start-card { width: min(760px, 100%); display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; margin: auto; }
+    .start-logo { width: 58px; height: 58px; border-radius: 16px; background: var(--panel-bg); border: 1px solid var(--panel-border); display: flex; align-items: center; justify-content: center; }
+    .start-logo svg { width: 30px; height: 30px; fill: var(--accent-color); }
+    .start-card h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.3px; }
+    .start-card .sub { color: var(--text-muted); font-size: 14px; margin-top: -8px; }
+    #start-drop {
+      width: 100%; padding: 34px 20px; border: 2px dashed var(--panel-border); border-radius: 16px; background: var(--panel-bg);
+      display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; outline: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    #start-drop:hover, #start-drop:focus-visible { border-color: var(--accent-color); background: rgba(0, 132, 255, 0.08); }
+    #start-drop > svg { width: 42px; height: 42px; stroke: var(--accent-color); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    #start-drop strong { font-size: 17px; }
+    #start-drop > span { color: var(--text-muted); font-size: 13px; }
+    .start-chips { display: flex; gap: 6px; margin-top: 6px; }
+    .start-chips b { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--btn-bg); border: 1px solid var(--panel-border); color: var(--text-muted); }
+    #start-samples-wrap { width: 100%; }
+    .start-sec { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 8px; }
+    .start-samples { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .start-sample {
+      text-align: left; padding: 12px; border-radius: 12px; background: var(--panel-bg); border: 1px solid var(--panel-border);
+      color: var(--text-main); cursor: pointer; display: flex; flex-direction: column; gap: 4px; transition: border-color 0.15s, transform 0.15s;
+    }
+    .start-sample:hover { border-color: var(--accent-color); transform: translateY(-1px); }
+    .start-sample b { font-size: 13px; }
+    .start-sample small { color: var(--text-muted); font-size: 11px; line-height: 1.4; }
+    .start-tips { color: var(--text-muted); font-size: 12px; }
+    @media (max-width: 640px) { .start-samples { grid-template-columns: repeat(2, 1fr); } .start-card h1 { font-size: 22px; } }
+
     /* 로딩 인디케이터 */
     #loading-indicator {
       position: absolute;
@@ -391,7 +439,7 @@
           <svg viewBox="0 0 24 24"><path d="M12 2L2 7v10l10 5 10-5V7L12 2zm0 2.2L19.5 8 12 11.8 4.5 8 12 4.2zM4 9.5l7 3.5v7l-7-3.5v-7zm9 10.5v-7l7-3.5v7l-7 3.5z"/></svg>
           <span>CAD 뷰어</span>
           <!-- 버전 표시: 고칠 때마다 번호·시각을 올린다(예전 화면이 캐시로 남았는지 바로 알아보려는 용도) -->
-          <small id="appVersion" title="빌드 v1.31 — 큰 도면 메모리 절감(변환기 최대 2.4GB→1.4GB·wasm 2.6GB→1.9GB, 폰 사본 제거), 배포 직후에도 최신 파일 받기(서비스 워커 no-cache), 터치 중 화면 커서 즉시 이동, 터치: 커서가 손가락 자리로 튀지 않음(마지막 자리 기억·두 번 톡으로 이동·길게 눌러 점 잡기), 고무줄이 손가락을 따라가던 버그 수정, DWG 변환 실패 창에 파일 크기·버전·해시 표시, 일부 깨진 DWG 도 깨진 객체만 건너뛰고 열기(복구 모드), 접점·연장 스냅, 원·호 중심·사분점·삽입점 스냅, 객체 스냅 추적, 직교(F8), 터치 커서(손가락 위에 뜨고 다시 짚어도 안 튐·톡 누르면 건너뜀·길게 누르면 정밀), 스냅 종류 추가(수직·가까운점·극좌표 추적), 터치 스냅 안정화·진동, 돋보기 배율 3배→1.8배, 스냅이 잡힌 채 손을 떼면 점 확정·찍은 점 옮기기·되돌리기, 터치 측정 십자선(화면이 같이 움직이지 않게)·글자를 누르면 설치 진단, 앱 설치(PWA)·오프라인·공유로 열기, 부품 선택, 스냅(끝점·중점·교차, F3), 폰 파일 선택창에서 DWG·DXF 가 회색으로 나오던 문제 수정, 덕트 직사각형 틀(자르기 경계 틀) 표시, 덕트 길이 수정(블록 자르기 XCLIP 적용), PC 앱(Electron)용 연결, 글자는 도면과 같이 커지고 작아짐(캐드 방식)으로 되돌림, 휠 확대 버그 수정, 편집(이동·복사)·캐드 단축키·글자 크기 고정·휠 확대 15%·축척 표시" style="margin-left:8px;font-size:11px;color:var(--text-muted);font-weight:400;white-space:nowrap">v1.31</small>
+          <small id="appVersion" title="빌드 v1.32 — 시작 화면(끌어놓기·샘플 카드)·도구 모음 아이콘/묶음 정리, 이전 v1.31 — 큰 도면 메모리 절감(변환기 최대 2.4GB→1.4GB·wasm 2.6GB→1.9GB, 폰 사본 제거), 배포 직후에도 최신 파일 받기(서비스 워커 no-cache), 터치 중 화면 커서 즉시 이동, 터치: 커서가 손가락 자리로 튀지 않음(마지막 자리 기억·두 번 톡으로 이동·길게 눌러 점 잡기), 고무줄이 손가락을 따라가던 버그 수정, DWG 변환 실패 창에 파일 크기·버전·해시 표시, 일부 깨진 DWG 도 깨진 객체만 건너뛰고 열기(복구 모드), 접점·연장 스냅, 원·호 중심·사분점·삽입점 스냅, 객체 스냅 추적, 직교(F8), 터치 커서(손가락 위에 뜨고 다시 짚어도 안 튐·톡 누르면 건너뜀·길게 누르면 정밀), 스냅 종류 추가(수직·가까운점·극좌표 추적), 터치 스냅 안정화·진동, 돋보기 배율 3배→1.8배, 스냅이 잡힌 채 손을 떼면 점 확정·찍은 점 옮기기·되돌리기, 터치 측정 십자선(화면이 같이 움직이지 않게)·글자를 누르면 설치 진단, 앱 설치(PWA)·오프라인·공유로 열기, 부품 선택, 스냅(끝점·중점·교차, F3), 폰 파일 선택창에서 DWG·DXF 가 회색으로 나오던 문제 수정, 덕트 직사각형 틀(자르기 경계 틀) 표시, 덕트 길이 수정(블록 자르기 XCLIP 적용), PC 앱(Electron)용 연결, 글자는 도면과 같이 커지고 작아짐(캐드 방식)으로 되돌림, 휠 확대 버그 수정, 편집(이동·복사)·캐드 단축키·글자 크기 고정·휠 확대 15%·축척 표시" style="margin-left:8px;font-size:11px;color:var(--text-muted);font-weight:400;white-space:nowrap">v1.32</small>
         </div>
 
         <input type="file" id="fileInput" accept=".dwg,.dxf,.stl,.obj" style="display: none;">
@@ -451,6 +499,30 @@
 
     <!-- 뷰포트 영역 -->
     <div id="viewport-container">
+      <!-- 시작 화면 -->
+      <div id="start-screen">
+        <div class="start-card">
+          <div class="start-logo"><svg viewBox="0 0 24 24"><path d="M12 2L2 7v10l10 5 10-5V7L12 2zm0 2.2L19.5 8 12 11.8 4.5 8 12 4.2zM4 9.5l7 3.5v7l-7-3.5v-7zm9 10.5v-7l7-3.5v7l-7 3.5z"/></svg></div>
+          <h1>CAD 뷰어</h1>
+          <p class="sub">DWG·DXF 도면과 STL·OBJ 3D 모델을 바로 열어 봅니다</p>
+          <div id="start-drop" role="button" tabindex="0" aria-label="파일 열기">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+            <strong>파일을 여기로 끌어다 놓으세요</strong>
+            <span>또는 눌러서 파일 선택</span>
+            <div class="start-chips"><b>DWG</b><b>DXF</b><b>STL</b><b>OBJ</b></div>
+          </div>
+          <div id="start-samples-wrap">
+            <div class="start-sec">샘플로 둘러보기</div>
+            <div class="start-samples">
+              <button class="start-sample" data-sample="sample.dwg"><b>실무 도면</b><small>전기 회로도 · DWG<br>글자 찾기·측정 시험용</small></button>
+              <button class="start-sample" data-sample="bracket-2d.dxf"><b>브래킷</b><small>모터 마운트 · 2D DXF<br>치수 표시</small></button>
+              <button class="start-sample" data-sample="gear-2d.dxf"><b>스퍼 기어</b><small>2D DXF<br>곡선 도형</small></button>
+              <button class="start-sample" data-sample="sample-3d.stl"><b>L-브래킷</b><small>3D STL<br>돌려 보기</small></button>
+            </div>
+          </div>
+          <div class="start-tips">도면을 연 뒤에는 왼쪽 도구 모음에서 찾기·거리·면적 측정을 쓸 수 있어요</div>
+        </div>
+      </div>
       <div id="drop-overlay">CAD 파일(DWG, DXF, STL, OBJ)을 여기에 놓으세요</div>
       <div id="loading-indicator">
         <div class="spinner"></div>
@@ -1253,7 +1325,7 @@
         const dist = this.camera.position.distanceTo(this.controls.target);
         const pxPerUnit = h / (2 * dist * Math.tan(this.camera.fov * Math.PI / 360));
         const v = new THREE.Vector3();
-        let drawn = 0;
+        let drawn = 0, tinyN = 0;
         const grid = new Map();
         ctx.textBaseline = 'alphabetic';
         for (const t of this.lite.texts) {
@@ -1267,8 +1339,8 @@
             capped = true;
           } else {
             fs = trueFs * (this.textScale || 1);
-            // 너무 작아 읽을 수 없는 것(4px 미만)만 건너뛴다.
-            if (fs < 4) continue;
+            // 아주 작은 글자도 기본으로 표시한다(멀리서는 점처럼 보임). 글꼴 패널에서 끄면 4px 미만은 건너뜀. 1px 미만은 점으로도 안 보여 건너뜀.
+            if (fs < (this.textTiny === false ? 4 : 1)) continue;
             // 확대해도 글자가 끝없이 커지지 않게 화면 크기 상한을 둔다(상한에 걸린 글자끼리 겹치면 뒤의 것은 건너뜀)
             const capPx = this.textMaxPx || 400;
             capped = fs > capPx;
@@ -1317,7 +1389,7 @@
             t._l.forEach((ln, i) => ctx.fillText(ln, 0, i * fs * 1.5));
           }
           ctx.restore();
-          if (++drawn >= 6000) break;
+          if (fs >= 4) { if (++drawn >= 6000) break; } else if (++tinyN >= 40000) break;   // 작은 글자는 별도 상한(그리기 부담이 적음)
         }
         ctx.globalAlpha = 1;
       }
@@ -1916,6 +1988,15 @@
         getState: () => app.getState()
       };
 
+      // 시작 화면: 도면을 열기 시작하면(파일 열기·끌어놓기·샘플·공유로 열기) 바로 닫는다.
+      const setStart = (on) => document.body.classList.toggle('start-mode', on);
+      ['loadFile', 'loadSample'].forEach((m) => { const f = app[m].bind(app); app[m] = (...a) => { setStart(false); return f(...a); }; });
+      const startDrop = document.getElementById('start-drop');
+      const pickFile = () => document.getElementById('fileInput').click();
+      startDrop.addEventListener('click', pickFile);
+      startDrop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickFile(); } });
+      document.querySelectorAll('.start-sample').forEach((b) => b.addEventListener('click', () => app.loadSample(b.dataset.sample)));
+
       // 데스크톱 앱(?app=1): 실행할 때 넘겨받은 도면(더블클릭·열기 연결)이 있으면 그것을 열고, 없으면 빈 화면에서 시작한다.
       // 웹에서는 예전처럼 기본 샘플(브래킷 2D 도면)을 자동으로 연다.
       if (/[?&]app=1(&|$)/.test(location.search)) {
@@ -1929,7 +2010,8 @@
           app.loadFile(new File([await r.blob()], name));
           return true;
         });
-        window.cadOpenArg().then((ok) => { if (!ok) document.getElementById('status-stats').textContent = '파일 열기를 눌러 도면(DWG·DXF)을 여세요'; }).catch(() => {});
+        const sw = document.getElementById('start-samples-wrap'); if (sw) sw.style.display = 'none';
+        window.cadOpenArg().then((ok) => { if (!ok) setStart(true); }).catch(() => { setStart(true); });
       } else if (/[?&]shared=1(&|$)/.test(location.search) && window.caches) {
         // 설치한 앱으로 "공유 → CAD 뷰어" 했을 때: 서비스 워커가 맡아 둔 파일을 꺼내 연다
         (async () => {
@@ -1937,16 +2019,18 @@
             const c = await caches.open('cadviewer-shared');
             const key = new URL('shared-file', new URL('./', location.href)).href;
             const r = await c.match(key);
-            if (!r) { app.loadSample('bracket-2d.dxf'); return; }
+            if (!r) { setStart(true); return; }
             const name = decodeURIComponent(r.headers.get('X-File-Name') || 'shared.dwg');
             const blob = await r.blob();
             await c.delete(key);
             history.replaceState(null, '', location.pathname + '?pwa=1');
             app.loadFile(new File([blob], name));
-          } catch (e) { app.loadSample('bracket-2d.dxf'); }
+          } catch (e) { setStart(true); }
         })();
+      } else if (/[?&]sample=1(&|$)/.test(location.search)) {
+        app.loadSample('bracket-2d.dxf');   // 자동 시험용: 시작 화면 없이 기본 샘플로 시작
       } else {
-        app.loadSample('bracket-2d.dxf');
+        setStart(true);
       }
 
       // 폰·PC 에 앱으로 설치(PWA) + 오프라인용 서비스 워커. 앱(Electron) 모드·file:// 에서는 쓰지 않는다.
